@@ -10,7 +10,7 @@ format: mingspec-tasks-v1
 
 范围和执行方式：引用已有授权、项目入口与公共测试边界，记录实际 Skill/方法、版本或可取回来源及本地适配；任务生成不启动实施。
 
-检查交接：必须按 [Run Task Checks](../references/task-checks.md) 在生成或更新任务后、交接前检查，执行者状态回写后也运行；填入实际产品/项目/目标命令、结果记录位置、退出结果及未检查范围。失败、未运行及旧格式按该指引处理，检查通过不等于交付或验收通过；跨机器接手重新解析产品路径。
+检查交接：必须按 [Run Task Checks](../references/task-checks.md) 在生成或更新任务后、交接前检查，执行者状态回写后也运行；填入实际产品/项目/目标命令、结果记录位置、退出结果及未检查范围。失败、未运行及旧格式按该指引处理，检查通过不等于交付或验收通过；共享命令使用项目入口或已说明来源的运行时变量，项目根用 `.`；实际绝对路径只保留在明确的历史记录中，按 [Portable Shared Paths](../../ming-spec/references/shared-boundaries.md#portable-shared-paths)检查。
 
 ## T1 Deliverable
 

@@ -19,7 +19,11 @@ class PluginPackageTests(unittest.TestCase):
         self.assertEqual(manifest['$schema'],
                          'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
         self.assertEqual(manifest['name'], 'mingspec')
-        self.assertRegex(manifest['version'], r'^\d+\.\d+\.\d+$')
+        version = subprocess.run(
+            [sys.executable, '-B', str(ROOT / 'scripts/mingspec'), '--version'],
+            cwd=ROOT, capture_output=True, text=True, timeout=10)
+        self.assertEqual(version.returncode, 0, version.stderr)
+        self.assertEqual(version.stdout, f"mingspec {manifest['version']}\n")
         self.assertNotIn('skills', manifest)  # Portable format uses fixed skills/.
         self.assertNotIn('mcpServers', manifest)
         extension = manifest['extensions']['com.openai']

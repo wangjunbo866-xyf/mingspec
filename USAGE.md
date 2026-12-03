@@ -42,7 +42,7 @@ mingspec 提供四个 Skill 和可选 Python CLI。产品方法在公开 Skill �
 <a id="maintain-short-specifications"></a>
 ## Keep Specifications Readable
 
-沿业务地图定位相关规则，修改前读全受影响条件和依赖。主规格超 300 行评估边界，不自动拆分；说明见 [Small-Step Maintenance](skills/ming-spec/references/spec-home.md#small-step-maintenance)。
+沿业务地图定位相关规则，修改前读全受影响条件和依赖。主规格和 Patch 候选创建或修订后检查篇幅，超 300 行明确提醒并给出拆分建议或保留理由，不强制拆分；说明见 [Small-Step Maintenance](skills/ming-spec/references/spec-home.md#small-step-maintenance)。
 
 <a id="check-task-declarations"></a>
 ## Check Tasks
@@ -68,6 +68,24 @@ Ming Tickets 生成/更新任务、执行者回写状态、Ming Archive 查询/�
 支持本项目插件格式的宿主可读取 [plugin.json](plugin.json)，本地目录项见 [marketplace](.agents/plugins/marketplace.json)。插件与直接 Skills 使用同一套方法，选择一种避免重复。宿主格式兼容与真实安装、升级、卸载需分别验证；边界见 [Current Limits](README.md#current-limits)。安装不授予全局配置、业务实施、提交或发布权限，不自动启动服务或安装依赖。
 
 根 `mingspec/` 保存本产品内部开发资料，不是公开安装依赖；`templates/mingspec/` 是生成使用方空框架的必需资源，须随包保留。维护者修改方法时同步公开指引及对应内部验收，在无内部目录、无旧 Git 历史的搬迁副本运行文档与回归检查，按分档对账条件和场景，需要独立审查时并入同一次；不把内部 Patch 或原始思考过程打入公开包。
+
+## Product Version
+
+完整产品根 [plugin.json](plugin.json) 的 `version` 是唯一产品版本来源。四个 Skill、CLI 和插件共同使用它，升级时更新同一完整产品目录。既有 Skill 链接继续指向该目录；宿主加载更新内容后，使用的才是更新后的方法。模块 `current-vN` 是规格修订号，继续独立演进。
+
+使用实际安装路径查询版本：
+
+```sh
+python3 "<product>/scripts/mingspec" --version
+```
+
+命令输出 `mingspec <version>`，成功退出 0。它解析脚本符号链接，读取真实产品根的清单，不读取当前业务项目的同名文件。查询只读，不需要 Git、网络、模板或内部开发规格。此命令识别磁盘上的产品，不证明宿主已重新加载 Skill。
+
+清单缺失、不可读、JSON/编码错误或 version 不符合 SemVer 时，命令退出 1，在 stderr 报告清单路径与原因，stdout 不输出版本。命令不猜测版本，也不从另一安装兜底。`--version` 单独使用，与子命令混用或参数错误退出 2；`--help` 不要求清单可读。其他三个子命令保持各自的资源要求。
+
+产品版本采用 [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html)。开发中的源码在同一字段使用带 `-dev` 的预发布标识。需要准确定位源码时，再记录 `git rev-parse HEAD` 与 `git status --short` 的结果；未提交改动不能仅由提交号代表。下载的发布包按其标签和校验和定位，无须 Git。
+
+准备发布时，从清单读取版本，以 `v<version>` 命名标签，并在归档文件名中使用同一版本。发布前核对标签、包内清单和包名一致，开发状态的包不称已发布。保留旧标签、附件和发布记录的原时点含义；后续源码更新通过新版本交付。README 和 Skill 不另写“当前版本”数字。发布仍需明确授权。
 
 ## Optional Commands
 
@@ -95,12 +113,27 @@ python3 "<product>/scripts/mingspec" tasks --root "<project>" --patch "mingspec/
 
 迁移旧任务时保留原 ID、依赖条件与历史结果；数字 ID、旧 AC 表和 proposal/design 来源按[历史格式指引](skills/ming-tickets/references/task-checks.md#historical-specification-sources)处理。历史来源没有 Patch 状态时，NOTE 会说明该范围，任务检查通过不推定 absorbed 或 accepted。
 
-### Main Specification Size
+<a id="main-specification-size"></a>
+### Specification Size
 
 ```sh
 python3 "<product>/scripts/mingspec" spec-size --root "<project>" --spec "mingspec/specs/<domain>/<module>/spec.md"
 ```
 
-只读统计指定主规格实际物理行数，不读取其他模块、Patch 或历史，也不判语义、验收或自动拆分。超 300 行提醒评估，统计成功仍退出 0。拟合并正文须另外完整计数，口径见 [Small-Step Maintenance](skills/ming-spec/references/spec-home.md#small-step-maintenance)。
+候选使用 `--spec "mingspec/specs/<domain>/<module>/patches/<patch-id>/spec.md"`。只读统计指定主规格或 Patch 候选的实际物理行数，不额外扫描其他规格或历史，也不判语义、验收或自动拆分。超 300 行明确提醒评估，统计成功仍退出 0；Agent 在创建/修订后的交付答复中提供具体拆分建议或保留理由，不能以 CLI 提醒替代评估。CLI 不监听文件保存，写后调用由 Skill 流程执行。拟合并正文须另外完整计数，口径见 [Small-Step Maintenance](skills/ming-spec/references/spec-home.md#small-step-maintenance)。
 
-输入必须恰为上述五段相对路径，用 `/` 分隔，各段非空、非 `.`/`..`、不含反斜杠，不先归一化后接受。非规范参数退出 2，项目根无效退出 1；文件缺失/非普通/不可读/非 UTF-8、实际路径越界、解析层级错误或符号链接失败（含循环）退出 4 并说明未检查。项目根可解析真实路径；输入及实际目标都须是项目内规范模块主规格。允许指向另一规范模块主规格的符号链接，报告输入相对路径、统计真实目标，不额外读取其他模块。
+输入必须恰为主规格五段或候选七段相对路径（候选第五段为 `patches`），用 `/` 分隔，各段非空、非 `.`/`..`、不含反斜杠，不先归一化后接受。非规范参数退出 2，项目根无效退出 1；文件缺失/非普通/不可读/非 UTF-8、实际路径越界、解析层级错误或符号链接失败（含循环）退出 4 并说明未检查。项目根可解析真实路径；输入及实际目标都须是项目内同类规范规格，主规格与候选不能通过符号链接互相冒充。允许指向另一同类规范规格的符号链接，报告输入相对路径、统计真实目标，不额外读取其他文件。
+
+## Portable Document Paths
+
+共享文档与交接命令修改后，检查本次影响的文件。以下从目标项目根执行，`MINGSPEC_ROOT` 须先由项目安装配置或当前 Skill 的真实安装位置取得；使用方不照抄维护者的产品路径。
+
+```sh
+python3 "$MINGSPEC_ROOT/scripts/check_documents.py" . --check paths --files AGENTS.md docs/setup.md
+```
+
+将 `--files` 后的示例替换为实际项目相对 Markdown 文件；省略该选项扫描根内全部 Markdown。`--check documents` 是原默认模式（本地链接、锚点、英文标题）；`paths` 单独检查正文、行内与围栏代码中的个人路径及活动绝对链接，不检查相对链接目标可用性或标题；`all` 合并两项。缺失、越界、非 Markdown 输入及 paths/all 空扫描失败；0 为所选检查通过，1 为发现问题或读取失败，2 为参数错误。检查只读，不联网或执行示例命令。
+
+路径模式识别 Linux/macOS/WSL 用户目录、root 家目录、Windows 盘符路径、UNC 及 file URI，包含 URL 编码和 JSON 中的反斜杠；非 file 的协议 URL（如 HTTP(S)、SSH）、相对路径、环境变量及中性安装占位符不因个人路径模式报错。它不是完整 shell 分析器，也不证明未命中的系统路径、动态拼接、外部资料或本机安装可跨机使用。
+
+已核实的历史片段可在代码围栏外以独占一行的 `<!-- mingspec:historical-paths begin: 原因 -->` 和 `<!-- mingspec:historical-paths end -->` 包围；保持原文，报告保留的历史路径行数。缺少原因、嵌套、未闭合或孤立结束均失败。豁免不覆盖活动 Markdown 绝对链接，不应包住当前操作指引；历史标记真实性由语义审查确认。详细规则见 [Portable Shared Paths](skills/ming-spec/references/shared-boundaries.md#portable-shared-paths)。

@@ -1,5 +1,6 @@
 """Real file checks for canonical documents and linked document resources."""
 import subprocess
+import shutil
 import sys
 import tempfile
 import unittest
@@ -9,9 +10,138 @@ CHECKER = Path(__file__).resolve().parents[1] / "scripts/check_documents.py"
 
 
 class DocumentChecks(unittest.TestCase):
-    def run_check(self, root, cwd=None):
-        return subprocess.run([sys.executable, "-B", str(CHECKER), str(root)],
+    def run_check(self, root, cwd=None, args=()):
+        return subprocess.run([sys.executable, "-B", str(CHECKER), str(root), *args],
                               cwd=cwd, capture_output=True, text=True)
+
+    def test_history_distinguishes_code_spans_reference_links_and_false_fences(self):
+        begin = '<!-- mingspec:historical-paths begin: original output -->\n'
+        end = '<!-- mingspec:historical-paths end -->\n'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [
+                (begin + '`[Source](/home/alice/old.md)`\n' + end, True),
+                (begin + '``[Source](/home/alice/old.md)``\n' + end, True),
+                (begin + '`old output\n[Source](/home/alice/old.md)`\n' + end, True),
+                (begin + '[Source][src]\n[src]: /home/alice/old.md\n' + end, False),
+                (begin + '[Source][src]\n[src]: </opt/old.md>\n' + end, False),
+                ('```not-a-fence```\n[Source](/opt/old.md)\n', False),
+                ('`unclosed example\n\n[Source](/opt/old.md)\n\nnext paragraph `\n', False),
+                (r'\`[Source](/opt/old.md)\`' + '\n', False),
+                ('`unclosed\n# Another Block\n[Source](/opt/old.md)\n`\n', False),
+            ]
+            for text, allowed in cases:
+                with self.subTest(text=text):
+                    (root / 'entry.md').write_text('# Entry\n' + text)
+                    result = self.run_check(root, args=('--check', 'paths'))
+                    self.assertEqual(result.returncode == 0, allowed, result.stdout)
+
+    def test_checker_without_python_B_does_not_write_into_product(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            product = root / 'scripts'; product.mkdir()
+            for name in ('check_documents.py', 'portable_paths.py'):
+                shutil.copy2(CHECKER.parent / name, product / name)
+            (root / 'entry.md').write_text('# Entry\n./tool --root .\n')
+            before = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+            result = subprocess.run([sys.executable, str(product / CHECKER.name), str(root),
+                                     '--check', 'all'], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(before, {str(p.relative_to(root)): p.read_bytes()
+                                      for p in root.rglob('*') if p.is_file()})
+            self.assertFalse((product / '__pycache__').exists())
+
+    def test_portable_paths_cover_prose_inline_and_command_blocks(self):
+        paths = ['/home/alice/project', '/Users/alice/project', '/root/project',
+                 '/mnt/c/Users/Alice/project', 'C:/work/project', r'C:\Users\Alice\repo',
+                 r'C:\\Users\\Alice\\repo', r'\\server\share\repo', '//server/share/repo',
+                 'file:///opt/local/repo', '%2Fhome%2Falice%2Frepo']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for value in paths:
+                for text in (f'# Entry\n\nRun {value}\n',
+                             f'# Entry\n\n`{value}`\n',
+                             f'# Entry\n\n```sh\nrun "{value}"\n```\n'):
+                    with self.subTest(value=value, text=text):
+                        (root / 'entry.md').write_text(text)
+                        result = self.run_check(root, args=('--check', 'paths'))
+                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertIn('personal or machine-specific path', result.stdout)
+                        self.assertRegex(result.stdout, r'entry\.md:[34]:')
+
+    def test_portable_historical_blocks_preserve_bytes_but_not_active_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            p = root / 'entry.md'
+            p.write_text('# Entry\n<!-- mingspec:historical-paths begin: original run -->\n'
+                         '```sh\ncd /home/alice/old\n```\n'
+                         '<!-- mingspec:historical-paths end -->\nRun ./tool --root .\n')
+            before = p.read_bytes()
+            result = self.run_check(root, args=('--check', 'paths'))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn('Historical path lines retained: 1', result.stdout)
+            self.assertEqual(p.read_bytes(), before)
+            p.write_text(p.read_text().replace('cd /home/alice/old', '[Source](/home/alice/old.md)'))
+            # A link in a code example is raw historical text, not an active link.
+            self.assertEqual(self.run_check(root, args=('--check', 'paths')).returncode, 0)
+            p.write_text(p.read_text().replace('```sh\n', '').replace('```\n', ''))
+            result = self.run_check(root, args=('--check', 'paths'))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('local link must be relative', result.stdout)
+
+    def test_bad_history_markers_cannot_hide_current_commands(self):
+        begin = '<!-- mingspec:historical-paths begin: old run -->\n'
+        end = '<!-- mingspec:historical-paths end -->\n'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for text in (begin + '/home/alice/a\n', end,
+                         begin + begin + end + end,
+                         '<!-- mingspec:historical-paths begin: -->\n/home/alice/a\n' + end,
+                         begin + '/home/alice/old\n' + end + 'run /home/alice/current\n'):
+                with self.subTest(text=text):
+                    (root / 'entry.md').write_text('# Entry\n' + text)
+                    result = self.run_check(root, args=('--check', 'paths'))
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+
+    def test_portable_commands_survive_relocation_and_urls_are_not_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / 'original'
+            root.mkdir()
+            (root / 'entry.md').write_text(
+                '# Entry\n./.local/bin/mingspec tasks --root .\n'
+                'python3 "$MINGSPEC_ROOT/scripts/mingspec" tasks --root .\n'
+                'https://example.test/home/alice/repo\n'
+                'ssh://git@example.test/project.git\n'
+                'agentflow://runs/{runId}/artifacts/{artifactId}\n'
+                'https://<token>.preview.example.test/\n'
+                '[Web](https://example.test/C:/Users/alice)\n'
+                '`/path/to/mingspec` `/home/<user>/repo` `/usr/bin/python3`\n')
+            before = (root / 'entry.md').read_bytes()
+            moved = base / 'another location'
+            root.rename(moved)
+            result = self.run_check(moved, args=('--check', 'all'))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual((moved / 'entry.md').read_bytes(), before)
+
+    def test_portable_selection_is_explicit_confined_and_nonempty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / 'project'
+            root.mkdir()
+            (root / 'current.md').write_text('# Entry\n./tool --root .\n')
+            (root / 'old.md').write_text('# Old\n/home/alice/old\n')
+            (base / 'outside.md').write_bytes(b'\xff')
+            (root / 'outside-link.md').symlink_to(base / 'outside.md')
+            result = self.run_check(root, args=('--check', 'paths', '--files', 'current.md'))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            for selected in ('../outside.md', 'outside-link.md', 'missing.md', '.', str(root / 'current.md')):
+                result = self.run_check(root, args=('--check', 'paths', '--files', selected))
+                self.assertNotEqual(result.returncode, 0, (selected, result.stdout))
+                self.assertNotIn('Traceback', result.stderr)
+            self.assertNotEqual(self.run_check(root, args=('--check', 'paths', '--files')).returncode, 0)
+            empty = base / 'empty'; empty.mkdir()
+            self.assertNotEqual(self.run_check(empty, args=('--check', 'paths')).returncode, 0)
 
     def test_compatibility_link_uses_canonical_relative_resources(self):
         with tempfile.TemporaryDirectory() as directory:

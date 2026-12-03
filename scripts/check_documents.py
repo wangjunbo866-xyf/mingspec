@@ -1,13 +1,29 @@
 """Check relative document links inside a resolved project root."""
+import argparse
 import re
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-root = Path(sys.argv[1]).resolve()
+sys.dont_write_bytecode = True
+from portable_paths import check_paths
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('root', help='project root')
+parser.add_argument('--check', choices=('documents', 'paths', 'all'), default='documents',
+                    help='documents: links/headings; paths: portable text/commands; all: both')
+parser.add_argument('--files', nargs='+', help='explicit root-relative Markdown files')
+args = parser.parse_args()
+try:
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        raise ValueError('root is not a directory')
+except (OSError, RuntimeError, ValueError) as error:
+    parser.exit(1, 'Cannot read project root: ' + str(error) + '\n')
 errors = []
 count = 0
 skipped_external = 0
+historical_lines = 0
 
 def confined_path(candidate, entry, kind):
     try:
@@ -42,8 +58,17 @@ def anchors(path):
         found.add(slug + ("-" + str(n) if n else ""))
     return found
 
+entries = []
+if args.files:
+    for name in args.files:
+        if machine_path(name) or Path(name).suffix.lower() != '.md':
+            errors.append('expected root-relative Markdown file: ' + name)
+        else:
+            entries.append(root / name)
+else:
+    entries = sorted(root.rglob('*.md'))
 seen = set()
-for entry in sorted(root.rglob("*.md")):
+for entry in entries:
     if ".git" in entry.relative_to(root).parts:
         continue
     path = confined_path(entry, entry, "document")
@@ -52,6 +77,13 @@ for entry in sorted(root.rglob("*.md")):
     seen.add(path)
     count += 1
     try:
+        if args.check in ('paths', 'all'):
+            findings, retained = check_paths(path.read_text(encoding='utf-8'))
+            historical_lines += retained
+            errors.extend(f'{entry.relative_to(root)}:{line}: {message}'
+                          for line, message in findings)
+        if args.check == 'paths':
+            continue
         text = prose(path)
     except (OSError, UnicodeError, ValueError) as error:
         errors.append(f"{entry.relative_to(root)}: cannot read document: {error}")
@@ -88,8 +120,15 @@ for entry in sorted(root.rglob("*.md")):
                 errors.append(f"{entry.relative_to(root)}: missing anchor: {link}")
         except (OSError, UnicodeError, ValueError) as error:
             errors.append(f"{entry.relative_to(root)}: cannot read target: {link}: {error}")
-print(f"Checked {count} Markdown documents: local links, anchors, English headings (outside fenced examples).")
-print(f"Skipped external links: {skipped_external} (not checked)")
+if not count and args.check in ('paths', 'all'):
+    errors.append('no Markdown documents checked')
+if args.check == 'paths':
+    print(f'Checked {count} Markdown documents: portable paths in prose and code; no target/link availability checks.')
+else:
+    print(f"Checked {count} Markdown documents: local links, anchors, English headings (outside fenced examples).")
+    print(f"Skipped external links: {skipped_external} (not checked)")
+if args.check in ('paths', 'all'):
+    print(f'Historical path lines retained: {historical_lines} (explicit markers; not portability-verified)')
 for error in errors:
     print(error)
 print(f"Findings: {len(errors)}")

@@ -55,7 +55,7 @@ mingspec/
 
 **每次围绕一个可独立验收的目标推进，让人能读完、审清楚。** 查询、改写和审阅按需展开相关规则与依赖；能分别交付验收的目标，可以拆成具有明确依赖的小变更。
 
-主规格超过 **300 行**时，评估是否包含可以独立描述的模块职责，并提出拆分建议或说明保留理由。300 行是评估提醒，不是硬性上限，也不会自动拆文件；缩短正文时必须保留完整条件、例外和场景。小步演进控制单次审阅范围，篇幅评估帮助维护长期可读性。详见 [Small-Step Maintenance](skills/ming-spec/references/spec-home.md#small-step-maintenance)。
+主规格和 Patch 候选规格在创建或修订后检查篇幅；超过 **300 行**时，在交付答复中明确提醒，评估是否包含可以独立描述的模块职责，并提出拆分建议或说明保留理由。300 行是评估提醒，不是硬性上限，也不会自动拆文件；缩短正文时必须保留完整条件、例外和场景。小步演进控制单次审阅范围，篇幅评估帮助维护长期可读性。详见 [Small-Step Maintenance](skills/ming-spec/references/spec-home.md#small-step-maintenance)。
 
 ### 5. Make Requirements Observable with EARS
 
@@ -71,7 +71,7 @@ mingspec/
 
 这些是写法示例，日期口径等业务条件仍需项目确认。句式帮助暴露缺失条件，验收编号让任务、测试和审查能引用同一预期；实际测试与独立审查负责判断实现是否满足要求。完整写法见 [EARS Requirements](skills/ming-spec/references/spec-anchors.md#ears-requirements)。
 
-本仓旧主规格仍有 `MUST/WHEN/THEN` 写法，采用“新增即用 EARS，改到哪条就转换哪条”的渐进策略。转换覆盖受影响规则的规范正文、场景与验收预期，保留原有语义和稳定编号；其他旧规则与历史记录保持原貌。仅修链接、错字或导航时沿用原表达。具体边界见 [Legacy Rule Migration](skills/ming-spec/references/spec-anchors.md#legacy-rule-migration)。
+本仓现行主规格已统一 EARS，保留规则 ID、锚点、条件、例外与验收含义；历史 Patch 和实际验证记录保留原时点写法。对于使用方的旧规格，继续采用“新增即用 EARS，改到哪条就转换哪条”的渐进策略，转换受影响规则的规范正文、场景与验收预期；仅修链接、错字或导航时沿用原表达。具体边界见 [Legacy Rule Migration](skills/ming-spec/references/spec-anchors.md#legacy-rule-migration)。
 
 ### 6. Carry Project Knowledge into the Next Change
 
@@ -88,7 +88,7 @@ mingspec/
 - 新人或新 Agent 接手时，需要反复解释背景：用分层索引提供阅读路径，并完整展开相关规则与依赖。
 - 多人并行修改时，需求散落、归属不清：用业务地图确定模块职责和规则的权威位置，并记录跨模块影响。
 - 多轮需求调整后，难以判断当前行为和完成依据：分别维护当前规格、候选变更与验收证据，修订及收尾时逐项对账。
-- 规格越来越长，人类难以审清：按可独立验收的目标小步演进，并评估主规格的职责与篇幅。
+- 规格越来越长，人类难以审清：按可独立验收的目标小步演进，并评估主规格和候选的职责与篇幅。
 
 这些收益依赖团队维护索引、核对变化和完成审查。若团队暂时不愿持续维护规格与项目知识，仅安装 Skill 或生成目录不会带来上述结果。
 
@@ -137,6 +137,18 @@ ln -s "/path/to/mingspec/skills/ming-runbook" "/path/to/your-project/.agents/ski
 
 <a id="plugin-installation"></a>
 如果助手支持本项目的插件格式，也可以通过插件方式加载同一套四个 Skill；同一项目选择一种方式，避免重复。插件安装、升级和卸载尚未完成实际验证，详细设置见 [插件与安装排查](USAGE.md#installation-details)。
+
+## Product Version
+
+四个 Skill、CLI 和插件共用一个 mingspec 产品版本。唯一来源是 [plugin.json](plugin.json) 的 `version` 字段。查看已安装产品的版本：
+
+```sh
+python3 "/path/to/mingspec/scripts/mingspec" --version
+```
+
+命令读取该产品目录的清单。升级时更新完整产品目录，四个 Skill 一起更新。`current-vN` 表示业务模块的规格修订号，用于需求追溯。
+
+带 `-dev` 的版本表示开发中的源码。发布标签采用 `v<version>`，对应固定内容的发布包；主分支的后续修改不会更新旧发布包。版本查询、源码定位与维护约定见 [Product Version](USAGE.md#product-version)。
 
 ## Choose the Workflow
 

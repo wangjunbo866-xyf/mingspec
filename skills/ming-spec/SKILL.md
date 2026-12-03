@@ -5,56 +5,72 @@ description: 按小修、标准或完整流程维护 SPEC、核对 Patch 一致�
 
 # Ming Spec
 
-版本：0.1.6。先执行[公共边界](references/shared-boundaries.md)，再走当前操作。默认步骤直接执行；表内条件触发时，读取对应完整规则块及必要公共依赖。目标业务规则写前读全，方法参考按操作展开；依据见[按需阅读](references/spec-home.md#small-step-maintenance)。
+常规只读查询、小修、起草候选与修订 Patch **直接按本页默认规则执行，无需先读 `references/`**；仅当命中下述条件分支（并行冲突、共享硬链接/解码异常、历史路径豁免、旧布局迁移、删除/改名验收或主规格合并独立阅读）时才按需展开对应章节。修改目标业务规则前，须完整读取受影响规则的条件、例外、场景及共享约束。
 
 ## Identify the Request
 
-1. 沿目标 AGENTS、README 和根→域→模块导航定位主责模块、主规格及当前 Patch，核对实际 HEAD、工作区与本次写入范围。
-2. 只读查询在回答现状、来源与缺口后结束。写入前按 [Choose the Change Tier](references/patch-workflow.md#choose-the-change-tier)说明档位与依据；小修执行下节，小修完成后结束；标准/完整档起草候选或按表接续。
+1. **定位与基线**：沿目标 `AGENTS.md`、`README.md` 和 `mingspec/specs/README.md`（根→域→模块）定位主责模块、主规格及当前 Patch，核对实际 `HEAD`、未提交/未跟踪工作树和有效授权；禁止仅用 `HEAD` 代替未提交工作文件、为补基线建立初始提交，或借安装包/案例补造目标事实。
+2. **只读零写入与资料保全**：只读查询、不保存请求，或核对后材料已一致且无需修改时，**必须保持零写入**，仅在答复说明结论与缺口。写入时保留未提交/未跟踪、并行资料、历史 Patch 与第三方来源；写前解析目标及祖先真实路径，越出授权工作区的写入立即停止。检查与审查结果记入本次已授权的 `spec.md`、`tasks.md` 或原任务/答复，**默认不另建独立 `evidence.md` 或额外维护目录**（确需新增长期文件须说明已有位置无法承载的理由并有授权）。共享文档用仓内相对链接，交接命令用项目入口或运行时变量（禁止个人绝对路径）。遇并行修改兼容判断、硬链接/解码异常、历史路径豁免标记或跨候选复审争议时，展开 [Shared Boundaries](references/shared-boundaries.md)。
+3. **唯一归属与首次分流**：已交付主规格置于 `mingspec/specs/<domain>/<module>/spec.md`（首建为 `current-v1`，按模块独立演进）；候选置于同模块 `patches/<patch-id>/spec.md`；过程知识置于 `mingspec/runbook/`。根（域列表）、域（模块列表）、模块（主规格、在途 Patch、历史来源、覆盖状态）沿用单一既定 `README.md`/`readme.md`。每条规则保留唯一权威模块（按可独立描述与验收的能力划分）；**跨模块目标在主责模块维护一份 Patch**并引用受影响规则、同步各层地图，不把其他模块权威定义塞入已有巨型 Patch 或复制正文（仅可分别交付验收时才拆为带真实依赖的多份 Patch）。**首次分流**：新功能（含新模块首个功能）须先写 `patches/<patch-id>/spec.md`，并在地图明示尚无主规格，禁止预建空或 draft 主规格；确认从未建档的既有能力可直接补录有据主规格基线（区分已确认契约、静态观察与运行证据，未知列为缺口，同时提出的新行为另建 Patch）。
+4. **选择变更档位**（写入前先在答复、Patch 或既有记录用一句话说明档位与依据；文件数和行数不决定档位，存疑至少选标准档，实施中出现跨模块或高风险则升级完整档并复用已做修改与证据）：
 
-| 当前情况 | 读取与接续 |
+| 档位 | 适用条件与必需产物 |
 | --- | --- |
-| 目标/基线缺失、冲突或首次接入 | [目标定位](references/patch-workflow.md#confirm-the-target) |
-| 布局、归属或跨模块边界待定 | [Canonical Home](references/spec-home.md#canonical-home)、[Business Map](references/business-map.md#assign-the-requirement) |
-| 首次规格、补录既有行为 | [First Specification](references/business-map.md#first-specification) |
-| 修订已有候选 | [Revise an Existing Patch](#revise-an-existing-patch) |
-| 首建/修订主规格 | [主规格步骤](references/spec-home.md#independently-readable-main-specifications)及[主规格模板](assets/main-spec.md) |
+| 小修 | 已有主规格；单模块、局部低风险、可直接验证且不新增能力或改变业务承诺/AC（如错字、链接、澄清不变语义、恢复已确认规则）→ 直接修主规格并留一行来源，执行增量检查后结束，免建 Patch、AC、tasks 与独立审查 |
+| 标准变更 | 单模块新增能力或调整行为且无高风险 → 主责 `patches/<patch-id>/spec.md` + 稳定 AC + 增量检查 + 交付时一次合并独立审查（五章可简写；仅明确请求或真实协作依赖时建 `tasks.md`） |
+| 完整流程 | 跨业务模块，或涉及破坏兼容、权限/敏感数据、不可逆迁移、核心可用性等高风险 → 主责 Patch/AC、逐模块文件影响与旧场景对账、真实任务依赖、适用前置/局部/集成验收、一次合并独立审查及 Archive 收尾（不造空产物） |
+
+5. **按需分支**（仅命中时读取）：
+
+| 触发情况 | 展开参考 |
+| --- | --- |
+| 目标/主规格异常缺失、冲突或混入另一变更 | [Confirm the Target](references/patch-workflow.md#confirm-the-target) |
+| 需求重归属、首次补档边界、能力迁移/废弃或旧目录迁移 | [Business Map](references/business-map.md#assign-the-requirement)、[First Specification](references/business-map.md#first-specification)、[Migrate an Existing Project](references/spec-home.md#migrate-an-existing-project) |
+| 从零搭建或重构独立可读主规格 | [Main Specifications](references/spec-home.md#independently-readable-main-specifications)、[main-spec.md](assets/main-spec.md) |
 
 ## Make a Small Fix
 
-1. 核对已有主规格与真实依据，读全受影响规则；若出现新增能力、承诺改变、跨模块或高风险，按分档升级后接续相应流程。
-2. 在授权内直接修正主规格，保留稳定地址、条件和例外；规范条款按 [EARS Requirements](references/spec-anchors.md#ears-requirements)，不套候选模板。
-3. 执行适用检查，按分档就近留一行来源；必要导航随实际变化同步。报告修改与检查后结束，默认不建 Patch、AC、tasks，不调用 Archive 或强制独立审查。
+1. 读全受影响规则的条件、例外与场景，在原答复或既有记录简述文件影响与保持项；若发现新能力、承诺变化、跨模块或高风险，立即按分档升级。
+2. 在授权内直接修正主规格，保留 `<a id="...">` 稳定地址、条件与例外（仅修错字、链接、导航、来源沿用原表达；实质修改规范条款按 EARS 编写），并就近留一行来源：`来源：YYYY-MM-DD 请求/Issue/提交——修正点；检查：实际结果。`
+3. 执行 [Complete the Specification Work](#complete-the-specification-work) 的增量检查并报告结果，直接结束（免走 Archive）。
 
 ## Draft or Revise the Specification
 
-1. 完整读取目标的相关业务规则、条件、例外及公共依赖，按 [Draft Content](references/patch-workflow.md#draft-content)核对正文职责、行为粒度与必要决定。使用[五章候选模板](assets/spec.md)，在主责模块的 `patches/<patch-id>/spec.md` 写本次变更；将范围、现状依据、行为/AC、设计与测试决定、未决项填入对应章节。
-2. 对每个目标记录规格版本及实际工作区依据、旧/新行为与保持项，复用已有规则 ID，新增目标注明计划地址。新增规则 ID、补锚点、改名或定位有疑问时读取 [Locate the Rule](references/spec-anchors.md#locate-the-rule)。
-3. 按可独立验证的行为写完整规则及稳定 AC，规范条款与预期执行 [EARS Requirements](references/spec-anchors.md#ears-requirements)。正常、异常、边界和兼容结果按实际适用性填写，未知列为具体问题。
-4. 涉及旧行为修改、拆分、合并或退役时，读取[场景对账](references/spec-anchors.md#describe-the-change)，逐项记录旧场景去向及 AC。纯定位/修链接沿原任务记录；具体命名分支见下文。
-5. 统计相关主规格当前行数；超 300 行、尚无主规格或需要拆分时，读取 [Small-Step Maintenance](references/spec-home.md#small-step-maintenance)处理。本次规格的必要决定、影响及测试边界明确后，进入完成检查；未解部分报告具体依赖。
+1. **五章候选 vs 六章主规格**：候选 `patches/<patch-id>/spec.md` 使用前置 YAML（`status: draft`、`revision: R1` 起）及五章结构（`1. Goal and Scope`、`2. Current State and Impact`、`3. Behavior and Acceptance`、`4. Design and Test Decisions`、`5. Open Questions and Decision Sources`；仅从空白起草时可参考 [spec.md](assets/spec.md)）。主规格使用六章结构（`Scope`、`Terms and Model`、`Dependencies and Shared Rules`、`Behavior`、`Interfaces and Compatibility`、`Sources`）。正文须区分已确认契约、静态观察、实际运行与拟改变行为。
+2. **文件影响与目标基线（第二章）**：逐文件列出相对路径、读取基线（主规格版本与工作树依据）、操作（新增/修改/删除/复用）、修改范围（旧行为 → 目标行为及保持项）与关联规则/AC ID；起草时未实施项填 `待实施`，未吸收新规则标为计划目标且不伪造主规格可达链接，`SPEC-only` 授权保持未授权文件原样。涉及内部契约与公开载体双向对账细节时，按需读取 [File Impact and Synchronization](references/patch-workflow.md#file-impact-and-synchronization)。
+3. **稳定锚点与中文 EARS（第三章）**：
+   - 每条可独立验证的行为规则前缀显式 `<a id="rule-xxx"></a>`（小写 ASCII 字母/数字与连字符，与文件内显式及标题锚点查重；优先复用既有 ID，标题调整时保留旧 ID）。
+   - 新增或实质修订的规范条款与 AC 预期使用中文 EARS（`应` = 必需，`不得` = 禁止；保留 `可/允许` 许可强度；背景、理由、历史引文与观察保留各自表达，同文件未改规则保持原貌）：
+     - 始终：`〈系统主体〉应〈可观察响应或约束〉。` | 触发：`当〈事件〉时，〈主体〉应〈响应〉。`
+     - 持续：`在〈状态持续成立〉期间，〈主体〉应〈响应〉。` | 异常：`如果〈异常条件〉，那么〈主体〉应〈响应〉。`
+     - 可选能力：`对于具备〈可选能力〉的产品，〈主体〉应〈响应〉。`
+   - 每条 AC 使用稳定 ID、输入/条件、可离开上下文独立判定的完整 EARS 预期及验证方式；覆盖正常、异常、边界与兼容分支，技术未知列为具体未决项。
+4. **旧场景对账（仅涉及修改/拆分/合并/退役旧规则时）**：在同一 Patch 逐项记录每个旧场景去向（`保留/修改/退役/映射`）与 AC；复杂拆分或旧规则渐进转换边界按需读取 [Describe the Change](references/spec-anchors.md#describe-the-change) 与 [Legacy Rule Migration](references/spec-anchors.md#legacy-rule-migration)。
 
 ## Revise an Existing Patch
 
-1. 读取同一 Patch 的实际 SPEC、相关规则、tasks 和证据，按[修订范围](references/patch-workflow.md#revision-scope)确定写入对象。
-2. 按[双向对账](references/patch-workflow.md#reconcile-a-revision)检查规则/AC、设计、任务依赖及证据适用性；旧场景按 [Describe the Change](references/spec-anchors.md#describe-the-change)逐项处理。
-3. 将确认的决定写回 SPEC；任务处置按同一修订范围交 [Ming Tickets](../ming-tickets/SKILL.md#hand-off-and-reconcile-results)。
-4. 写后重读受影响内容，按[修订结果](references/patch-workflow.md#reconcile-a-revision)报告变更、保持项、未同步项及缺口。
+1. 读取同一 Patch 的 `spec.md`、已有 `tasks.md` 与证据，严格按允许范围写入：**若仅授权改 SPEC（`SPEC-only`），只写入 `spec.md`**（读取 `tasks.md` 并在答复报告受影响任务 ID 与缺口，**保持 `tasks.md` 与待重核字段完全不变**，禁止补造缺失文件）；仅当授权同步整个 Patch 的规格与任务（或完整交付覆盖）时，交 [Ming Tickets](../ming-tickets/SKILL.md#hand-off-and-reconcile-results) 修订受影响任务。
+2. 双向对账规则/AC、设计、任务引用与地图链接；若新请求属于独立新目标，保留原 Patch 并说明分流依据（获授权才新建 Patch）。规则变化导致既有任务/验证证据失效时，按需读取 [Reconcile a Revision](references/patch-workflow.md#reconcile-a-revision)。
 
 ## Name the Patch Specification
 
-普通新候选沿起草步骤给出的路径。文件身份待定、纯记录或改名时，按[正文命名](references/patch-workflow.md#name-the-candidate)选择文件名。新候选使用主责模块的 `patches/<patch-id>/spec.md`；纯记录、历史与获准改名分别执行该规则的对应场景。改名时接续[迁移核对](references/spec-home.md#migrate-an-existing-project)。
+新候选沿起草步骤置于主责模块 `patches/<patch-id>/spec.md`。涉及纯修复回执/历史文件命名、部分交付或获准改名时，按需读取 [Name the Candidate](references/patch-workflow.md#name-the-candidate) 与 [Migrate an Existing Project](references/spec-home.md#migrate-an-existing-project)。
 
 ## Hand Off to Project Workflows
 
-只有当前请求明确任务编排，或交付授权内按分档确需任务时，才按[任务调用](../ming-tickets/references/task-workflow.md#task-scope)接续 [Ming Tickets](../ming-tickets/SKILL.md)。出现准备依赖或未知技术假设时，读取[前置验证](../ming-tickets/references/task-workflow.md#prerequisite-verification)，将问题、判据和任务影响写入本次允许的产物。
+仅当用户明确要求任务编排，或完整交付授权按分档确需任务时，按 [Task Scope](../ming-tickets/references/task-workflow.md#task-scope) 交 [Ming Tickets](../ming-tickets/SKILL.md)；遇到准备依赖或未知技术假设时，按 [Prerequisite Verification](../ming-tickets/references/task-workflow.md#prerequisite-verification) 处理并回写同一 Patch。
 
 ## Consolidate Delivered Behavior
 
-标准/完整档的规格吸收交 [Ming Archive](../ming-archive/SKILL.md)，携带同一 Patch、候选版本、目标及已有验收/审查依据；尚未审查时把拟吸收正文与最终差异一并交一次合并审查。小修在 Make a Small Fix 完成，不再走此分支。
+标准/完整档完成验收与审查、准备吸收回主规格时，携同一 Patch、候选版本、目标及验收/审查依据交 [Ming Archive](../ming-archive/SKILL.md) 收尾；小修直接在本 Skill 完成。
 
 ## Complete the Specification Work
 
-1. 按 [EARS Completion Check](references/spec-anchors.md#ears-completion-check)核对条款与验收预期。
-2. 涉及删除或纯改名验收时执行[旧行为验证](references/spec-anchors.md#verify-removed-or-renamed-behavior)；涉及主规格首建/修订时执行[独立阅读检查](references/spec-home.md#independent-reading-check)。
-3. 按公共边界完成适用检查，报告产物、结果、未验证范围与来源。仅起草/修订候选时完成作者核对即可，默认将标准/完整档的一次独立审查安排在拟交付正文与最终差异齐备时；用户明确要求现在审查 SPEC 时记录其实际范围，不把它当未来实现的验收。任务编排和吸收分别接续对应操作，不因阶段切换重复审查。
+1. **语义与差异对账**：确认每条已改规范条款与 AC 具备明确主体、条件、可观察结果、未削弱的许可/禁止强度与完整规则/AC 映射，并将实际差异逐文件核对影响清单（复杂 EARS 重写核对可按需读取 [EARS Completion Check](references/spec-anchors.md#ears-completion-check)）。
+2. **单行增量校验与篇幅评估**：从目标项目根解析 `MINGSPEC_ROOT`（取项目安装配置，或经 `readlink -f` 解析 `ming-spec/SKILL.md` 向上三层的产品目录），仅对本次改动文件执行：
+   ```sh
+   python3 -B "$MINGSPEC_ROOT/scripts/check_documents.py" . --check all --files <changed-md...> && python3 -B "$MINGSPEC_ROOT/scripts/mingspec" spec-size --root . --spec <spec-path>
+   ```
+   - 校验模式：`--check all --files <changed-md...>` 一次校验相对链接、`#锚点`、英文标题与可移植路径；**若目标业务仓使用中文 Markdown 标题**，改为 `--check paths` 检查可移植路径与活动绝对链接，并单独核对改动文件的相对链接与 `#锚点`。
+   - 篇幅统计（`spec-size`）：对每份新建或修订的五段主规格（`mingspec/specs/<domain>/<module>/spec.md`）与七段候选（`.../patches/<patch-id>/spec.md`）运行；改动候选时同步统计同模块已有主规格（尚无主规格时说明事实且不建占位文件），若后续又改动文本须重新计数。**任一统计超过 300 物理行时，在交付答复明确写出路径、实际行数与 300 行阈值，评估职责是否混杂并给出具体拆分建议或内聚保留理由**（命令仍退出 0；禁止挤行或删减条件规避提醒）。
+3. **条件审查与交付答复**：验收删除/纯改名时读 [Verify Removed or Renamed Behavior](references/spec-anchors.md#verify-removed-or-renamed-behavior)；标准/完整档首建或修订主规格时执行 [Independent Reading Check](references/spec-home.md#independent-reading-check)（同一独立评审先盲读拟交付主规格及公共引用并记录，再核对来源与完整最终差异，合为一份记录）。仅起草/修订候选完成作者核对即可，默认将独立审查留待拟交付最终差异齐备时（用户明确要求即刻审 SPEC 时仅记实际审查范围）。答复报告修改文件、检查命令与结果、未验证范围及来源；不得将规格修改说成代码实现、业务验收或归档完成。
