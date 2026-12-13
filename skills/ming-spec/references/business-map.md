@@ -6,6 +6,8 @@ Ming Spec 负责归属、新增、迁移和废弃；Ming Archive 负责验收后
 
 沿目标 AGENTS、README、规格导航及确认的约定发现地图，复用单一既定 README/readme 文件名。根索引维护域身份、职责、入口；域索引维护模块身份、边界、入口；模块索引维护主规格、候选 Patch、历史来源、覆盖状态与依据。各层只承载本层导航，业务条款和 Runbook 知识引用各自正文。
 
+原位维护该层已有的职责、版本、候选或吸收状态、覆盖范围、未完项及来源。举例：候选上线时，已有“待上线”字段的首页更新该字段及部署依据，“待吸收”继续保留。只列主规格版本和候选链接且两者仍准确的首页可保持原文。同范围复测的经过留原任务。
+
 已有入口指向缺失/删除的地图、多个权威入口冲突或依据不足时，说明来源和缺口，保留现场，只暂停依赖写入；恢复须有真实依据及对应授权，禁止借安装副本补造项目事实。只读查询保持零写入。
 
 ## Assign the Requirement
@@ -36,6 +38,6 @@ Ming Spec 负责归属、新增、迁移和废弃；Ming Archive 负责验收后
 
 ## Close the Change
 
-先复用 Archive 的 [Check the Evidence](../../ming-archive/SKILL.md#check-the-evidence)结果。重新定位受影响各层地图，对照已交付主规格、Patch、版本、来源和未完项同步状态，检查路径、锚点、双向引用和重复条目，沿根→域→模块走到正文再反查。
+先复用 Archive 的 [Check the Evidence](../../ming-archive/SKILL.md#check-the-evidence)结果。逐层核对已有索引字段，只写回已变化的条目。对照已交付主规格、Patch、版本、来源和未完项同步状态，检查路径、锚点、双向引用和重复条目，沿根→域→模块走到正文再反查。
 
 把地图与其他收尾修改一并交 [Final Review](../../ming-archive/SKILL.md#review-the-final-difference)，已一致允许零差异，来源复用原记录。单独调用本节也须继续 Archive 的必要知识与最终复核，分别报告地图更新、发布和全项目验证的实际状态。

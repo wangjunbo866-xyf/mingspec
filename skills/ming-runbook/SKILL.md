@@ -9,7 +9,7 @@ description: 对话出现初始化意图、可复用踩坑结论、已确认选�
 
 ## Detect the Work
 
-- 真实初始化或接入意图：执行 [onboarding](../../onboarding.md)。
+- 真实初始化或接入意图：执行 [onboarding](../../onboarding.md)。首次接入时查项目是否已有[属性测试约定的决定](../../onboarding.md#property-test-choice)。尚未决定且未询问过时，主动问一次。
 - 可复用踩坑结论或已确认过程决定：主任务验证明确后进入 Maintain Knowledge。
 - AGENTS 实际编辑：编辑前后执行 Guard the Entry。
 
@@ -21,16 +21,18 @@ description: 对话出现初始化意图、可复用踩坑结论、已确认选�
 
 ## Maintain Knowledge
 
-1. 在目标 `mingspec/runbook/` 按[知识分类与写法](references/knowledge-types.md)维护同主题，按实际内容创建大写 Markdown；业务规则/验收回 SPEC，单次日志留原任务。
+1. 项目工程约定按 [Guard the Entry](#guard-the-entry) 确定正文位置。其他过程知识在目标 `mingspec/runbook/` 按[知识分类与写法](references/knowledge-types.md)维护同主题，按实际内容创建大写 Markdown。业务规则/验收回 SPEC，单次日志留原任务。
 2. 首次维护确保 `mingspec/runbook/PITFALLS.md` 可达，在 AGENTS 保留“改代码前必读 PITFALLS”的链接。优先复用已有正文，无经验可仅含英文标题；知识索引只链接实际文件，覆盖情况以正文为据。
 
 ## Guard the Entry
 
 AGENTS 编辑前后按物理行计数，用户更严格上限优先。达到 100 行时提醒接近 115 行并在授权内迁出详情；达到 115 行及以上先收敛再报告完成。只读时仅报告行数与需处理内容。
 
-AGENTS 与 USAGE 的规则入口使用带适用动作的具体链接，完整约束、条件和例外留项目权威正文；本产品公开方法的正文在随包 Skill/references 中。逐项核对原约定的完整归属、触发链接和来源，保留 Repository Map、Quick Commands、Key Conventions、Current Status 四块及应用/命令/描述三列命令表、必要项目事实。既有准确结构按 onboarding 的原位维护例外处理。
+按[四块职责](../../onboarding.md#four-sections)对照这次实际变化，只改现有条目中已变化的字段。例：原行仅展示部署时，更新部署范围和部署依据，吸收状态仍由模块首页承载。逐句检查有差异的行及页首，移除夹入的操作经过，保留唯一决定、条件与可取回的依据。即使全文低于提醒行数，也要执行这项核对。
 
-新约定尚无正文时先在适当已有位置承接，再精简入口；保留全部条件、例外及可达规则，按 [Finish the Turn](#finish-the-turn)核对后报告完成。
+项目已确认采用的工程约定，如果一句话能写全适用条件、要求和例外，且没有其他权威正文，直接写入 AGENTS.md 的 Key Conventions。已有正文或需要展开细则时，在入口按适用动作链接完整正文。需要展开的新约定优先写入已有的适当文档。USAGE 按适用动作链接具体规则。本产品公开方法的正文在随包 Skill/references 中。
+
+核对每条约定的来源、完整性和已有链接。保留 Repository Map、Quick Commands、Key Conventions、Current Status 四块、应用/命令/描述三列命令表及必要项目事实。既有准确结构按 onboarding 的原位维护例外处理。
 
 ## Finish the Turn
 

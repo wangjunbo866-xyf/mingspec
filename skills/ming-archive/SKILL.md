@@ -28,7 +28,7 @@ description: 对指定 Patch 做部分吸收或完整规格收尾，核对验收
 1. 读取[主规格阅读结构](../ming-spec/references/spec-home.md#independently-readable-main-specifications)，按[主规格模板](../ming-spec/assets/main-spec.md)维护本次正文。
 2. 按 [Small-Step Maintenance](../ming-spec/references/spec-home.md#small-step-maintenance)统计拟写入完整正文，写后复核本次主规格及候选的最终行数。
 3. 执行 [Consolidate and Check](../ming-spec/references/spec-anchors.md#consolidate-and-check)逐规则写回；涉及删除或纯改名时执行[旧行为验证](../ming-spec/references/spec-anchors.md#verify-removed-or-renamed-behavior)。
-4. 执行 [Close the Change](../ming-spec/references/business-map.md#close-the-change)同步受影响地图。
+4. 执行 [Close the Change](../ming-spec/references/business-map.md#close-the-change)核对各层已展示的字段，只更新发生变化的版本、候选状态、覆盖范围和引用。分别核实部署、验收与规格吸收的依据。
 5. 有可复用知识或已确认过程决定时接续 [Ming Runbook](../ming-runbook/SKILL.md)。
 
 ## Review the Final Difference

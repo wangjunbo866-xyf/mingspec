@@ -18,11 +18,11 @@ mingspec 提供四个 Skill 和可选 Python CLI。产品方法在公开 Skill �
 
 | 档位 | 何时使用 | 留下什么 |
 | --- | --- | --- |
-| 小修 | 单模块、低风险、可直接验证，不引入新能力或改变已有承诺 | 直接修正已有主规格，做适用检查，留一行来源；默认无 Patch、AC、任务或独立审查 |
+| 小修 | 单模块、低风险、可直接验证，不引入新能力或改变已有承诺 | 直接修正已有主规格，原任务或答复报告适用检查，事实或依据变化时原位更新；默认无 Patch、AC、任务或独立审查 |
 | 标准变更 | 单模块新增或调整行为，无高风险 | Patch、AC、验证结果与一次独立审查；任务按需，五章可简写 |
 | 完整流程 | 跨业务模块或高风险 | 完整影响与场景对账、任务依赖、适用验证、审查及规格/地图收尾 |
 
-判断依据、升级条件和一行来源示例见 [Choose the Change Tier](skills/ming-spec/references/patch-workflow.md#choose-the-change-tier)。所有档位保留授权、资料保护和实际验证；小修完成后直接结束，未完成行为不能写成已交付。收尾独立阅读与最终差异审查默认由同一评审合为一次、一份记录，标准和完整档均适用。
+分档依据、升级条件及小修示例见 [Choose the Change Tier](skills/ming-spec/references/patch-workflow.md#choose-the-change-tier)。所有档位保留授权、资料保护和实际验证；小修完成后直接结束，未完成行为不能写成已交付。收尾独立阅读与最终差异审查默认由同一评审合为一次、一份记录，标准和完整档均适用。
 
 ## Choose a Template
 
@@ -37,7 +37,7 @@ mingspec 提供四个 Skill 和可选 Python CLI。产品方法在公开 Skill �
 <a id="use-ming-archive"></a>
 ## Close a Change
 
-小修直接修正并留一行来源，不必调用 Archive。标准/完整档向 Ming Archive 提供同一 Patch、候选版本和已有验收/审查依据；尚未审查时准备完整拟吸收正文与最终差异，安排一次合并独立审查，已有同候选结果按覆盖范围复用。完整规则才可吸收，部分完成仍保留未交付候选，重复已一致可零差异。说明见 [Closure Guide](skills/ming-archive/references/closure.md)。
+小修直接修正受影响条目并报告检查结果，不必调用 Archive。标准/完整档向 Ming Archive 提供同一 Patch、候选版本和已有验收/审查依据；尚未审查时准备完整拟吸收正文与最终差异，安排一次合并独立审查，已有同候选结果按覆盖范围复用。完整规则才可吸收，部分完成仍保留未交付候选，重复已一致可零差异。说明见 [Closure Guide](skills/ming-archive/references/closure.md)。
 
 <a id="maintain-short-specifications"></a>
 ## Keep Specifications Readable

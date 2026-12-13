@@ -27,7 +27,7 @@
 
 ## Describe the Change
 
-按[文件影响](patch-workflow.md#file-impact-and-synchronization)在原记录列明规则目标及基线；小修按[分档](patch-workflow.md#choose-the-change-tier)保留完整条件与稳定地址，直接修正并就近留一行来源。跨模块逐一核对语义兼容，禁止另建独立 PLAN 或强制配置协议。
+按[文件影响](patch-workflow.md#file-impact-and-synchronization)在原记录列明规则目标及基线；小修按[分档](patch-workflow.md#choose-the-change-tier)保留完整条件与稳定地址，在原条目修正事实及必要来源，在原任务或答复报告检查。跨模块逐一核对语义兼容，禁止另建独立 PLAN 或强制配置协议。
 
 新增未生效规则标明计划 ID；已有目标缺失则报告来源缺口，禁止伪造可达链接。删除、拆分、替代时说明旧 ID 退役及替代/无替代，保留可取回旧正文和必要兼容入口/映射，旧 ID 保留原身份。
 
