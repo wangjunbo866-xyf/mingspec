@@ -1,4 +1,6 @@
 /mingspec/
+/bench/
+/.agents/skills/
 /openspec/
 __pycache__/
 *.py[cod]
