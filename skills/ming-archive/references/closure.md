@@ -8,13 +8,37 @@
 
 含 tasks.md 的 Patch 在准备吸收或查询时先按 [Run Task Checks](../../ming-tickets/references/task-checks.md)检查；无 tasks 记不适用并保持文件集合。旧格式、失败或未运行按该指引处理，退出 0 后继续核对实际验收证据。
 
-按[验收核对](../../ming-spec/references/shared-boundaries.md#check-acceptance)逐条检查本次候选、依赖、实际结果及已有审查的覆盖范围。无 tasks 时直接从规则和验收记录核对。以完整已交付规则为吸收单位，保留全部条件、例外、边界和场景；全部适用场景有据才吸收整条规则。区分部分吸收和整个 Patch 收尾，列出可独立吸收项与仍留候选项。
+借助 [`index context`](../../../USAGE.md#read-task-context-and-trace-impact) 时，逐个回读原任务的内联记录、链接出处和实际检查结果。`evidence` 的 `verified` 只确认位置。项目内非 Markdown 链接已跳过，外链或无法定位的材料按缺口处理。按 `next` 续读节选，另核实际选例、断言、执行环境及适用修订。
+
+按所选 AC 或任务明确引用的登记 AC 查 `closure`。把历史表中的模块、版本、规则链接与当前主规格逐项对照。共用一行的多条 AC 和规则不能推定一一对应。版本不同需回读，版本相同也须查证旧结果能否复用。无记录或链接失效时沿原 Patch、地图与主规格来源核查，不能用当前正文补作历史原件。
+
+按[逐条核对](#compare-rules-and-delivery)确认当前候选、依赖、实际结果及已有审查的覆盖范围。以完整已交付规则为吸收单位，保留全部条件、例外、边界和场景；全部适用场景有据才吸收整条规则。
+
+用主规格条款和版本核对已吸收范围，再对照 Patch 原件及导航。历史吸收有据时保留当时的结论，当前复用缺证时另列复核缺口。仅导航过期时，指出应更正的字段和依据，保留历史原件。主规格缺失或读取不全时说明哪些无法判断，不把未知写成从未吸收。
+
+核对项目是否要求整体验收。若多条规则须共同验证，说明哪些缺口阻止拆开吸收。其余规则分别判断可否送审、是否已通过适用验收和独立审查。已发布、任务全勾、候选中有增量正文，均不能单独证明已写回主规格。
 
 依据缺失、过时、失败或并行重叠冲突时，报告受影响条款、证据及阻塞范围，按职责交回，独立且依据充分项可按授权继续。补实现、生成任务或调整 AC 须有相应授权，并行决定保持原样；独立评审由未参与修改者承担。
 
+## Compare Rules and Delivery
+
+先从候选规则和保持项出发，即使没有任务或任务全勾选也一样。把每个适用条件、例外和 AC 对到当前实现位置或可观察的交付物，再按[验收核对](../../ming-spec/references/shared-boundaries.md#check-acceptance)核实判据、执行结果和适用版本。用实际行为判断，文件存在、引用有效或测试通过各自只能回答一部分问题。
+
+反过来看本次实际差异及受影响的调用方，找出没有规则、保持项或必要实现理由支持的行为。排除等价重构和无关工作区修改，按[影响复盘](../../ming-spec/references/patch-workflow.md#revisit-the-impact)解释范围变化。
+
+| 观察 | 处理 |
+| --- | --- |
+| 已核实应有的能力完全缺失 | 指出缺失入口和对应规则，交执行者补实现 |
+| 只覆盖部分场景 | 列出已有与遗漏条件，整条规则留在候选 |
+| 行为与规则相悖 | 给出反例、预期和实测或可定位的矛盾，修复后复验 |
+| 出现无依据的新行为 | 说明用户可见影响，查明意图后按授权修正或另提候选，保留原件 |
+| 无法确认 | 指出不可取回的版本、缺失的检查或过期证据，列最小补验步骤 |
+
+同一处可同时有行为偏差和证据缺口。只缺证时保留未知。对每处发现给出规则或差异位置、事实、影响和下一步。有缺口的规则和依赖它的规则留在候选。它所使用的其他规则若能独立交付且依据充分，仍可按授权吸收。先在答复或原记录交接，修复、改需求和增补任务分别沿原授权处理。
+
 ## Consolidate by Rule
 
-1. 按上节确认范围、授权和证据。独立审查未完成时，以下步骤只准备完整拟吸收候选并保持待验；通过[最终审查](#finish-the-delivery)后才确认吸收。首次交付可建立主规格，已有则增量更新；旧布局先迁移。正文按 [Main Specification](../../ming-spec/references/spec-home.md#independently-readable-main-specifications)，篇幅按 [Small-Step Maintenance](../../ming-spec/references/spec-home.md#small-step-maintenance)。
+1. 按[收尾交接](#evidence-and-scope)确认范围、授权和证据。独立审查未完成时，以下步骤只准备完整拟吸收候选并保持待验；通过[最终审查](#finish-the-delivery)后才确认吸收。首次交付可建立主规格，已有则增量更新；旧布局先迁移。正文按 [Main Specification](../../ming-spec/references/spec-home.md#independently-readable-main-specifications)，篇幅按 [Small-Step Maintenance](../../ming-spec/references/spec-home.md#small-step-maintenance)。
 2. 写前重读最新主规格、目标清单和相关并行 Patch，对比实际基线，未解冲突只暂停相关写入。
 3. 按锚点写回完整规则，保留稳定 ID、未变条件和来源；删除项留必要退役入口/替代关系，旧 ID 保持原身份。删除或纯改名验收走 [Verify Removed or Renamed Behavior](../../ming-spec/references/spec-anchors.md#verify-removed-or-renamed-behavior)。
 4. 逐目标核对正文、地址唯一与可达、基线变化、未变约束、实际吸收版本及来源；规则末尾或 Sources 可定位来源 Patch，Patch 反记实际地址/版本，地图对齐。锚点用于定位，规则语义由执行者逐项核对。

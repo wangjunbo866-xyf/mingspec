@@ -1,13 +1,279 @@
-"""Read-only checks of explicitly declared task documents (standard library only)."""
+"""Single-document parsers and read-only checks of task declarations.
+
+Callers filter Markdown examples while preserving one entry per source line.
+Only Checker resolves and reads related files.
+"""
 import json
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 PATCH_STATES = {'draft', 'ready', 'implemented', 'accepted', 'absorbed', 'retired'}
 TASK_STATES = {'pending', 'in_progress', 'completed', 'needs_recheck', 'retired'}
 FIELDS = {'state', 'blocked_by', 'rules', 'acs', 'questions'}
 ID = r'[A-Za-z][A-Za-z0-9_-]*'
 TASK_ID = r'(?:' + ID + r'|[0-9]+(?:\.[0-9]+)*)'
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    path: str
+    line: int
+    message: str
+    tid: Optional[str] = None
+    unavailable: bool = False
+    previous_line: Optional[int] = None
+
+
+@dataclass
+class Frontmatter:
+    fields: dict[str, str] = field(default_factory=dict)
+    lines: dict[str, int] = field(default_factory=dict)
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Heading:
+    line: int
+    level: int
+    title: str
+    anchor: str
+
+
+@dataclass
+class Task:
+    id: str
+    title: str
+    line: int
+    anchor: str
+    fields: dict = field(default_factory=dict)
+    lines: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class TaskDeclarations:
+    tasks: dict[str, Task] = field(default_factory=dict)
+    diagnostics: list[Diagnostic] = field(default_factory=list)
+
+
+def iter_headings(lines):
+    """Number ATX anchors across all heading levels in one document."""
+    slugs = {}
+    for number, line in enumerate(lines, 1):
+        heading = re.fullmatch(r'(#{1,6})\s+(.+?)\s*#*\s*', line)
+        if heading:
+            title = heading[2]
+            slug = re.sub(r'[^\w\- ]', '', title.lower()).replace(' ', '-')
+            count = slugs.get(slug, 0)
+            slugs[slug] = count + 1
+            yield Heading(number, len(heading[1]), title, slug + ('-' + str(count) if count else ''))
+
+
+def parse_frontmatter(path, lines):
+    """Read limited scalars from visible lines, retaining original positions."""
+    header = Frontmatter()
+    if not lines or lines[0] != '---':
+        return header
+    try:
+        end = lines.index('---', 1)
+    except ValueError:
+        header.diagnostics.append(Diagnostic(path, 1, 'unclosed frontmatter', unavailable=True))
+        return header
+    for number, line in enumerate(lines[1:end], 2):
+        if not line.strip():
+            continue
+        match = re.fullmatch(r'([A-Za-z][A-Za-z0-9_-]*):\s*([^\[\]{}\'"|>]+)', line)
+        if not match:
+            header.diagnostics.append(Diagnostic(path, number, 'unsupported frontmatter: ' + line,
+                                                 unavailable=True))
+            continue
+        key, value = match[1], match[2].strip()
+        if key in header.fields:
+            message = 'Patch state duplicate' if key == 'status' else 'duplicate field ' + key
+            header.diagnostics.append(Diagnostic(path, number, message, previous_line=header.lines[key]))
+        header.fields[key] = value
+        header.lines[key] = number
+    return header
+
+
+def parse_patch(path, lines, *, legacy=False):
+    header = parse_frontmatter(path, lines)
+    if legacy and not any(line.strip() for line in lines):
+        header.diagnostics.append(Diagnostic(path, 1, 'empty historical source', unavailable=True))
+    elif (not legacy or 'status' in header.fields) and header.fields.get('status') not in PATCH_STATES:
+        header.diagnostics.append(Diagnostic(path, header.lines.get('status', 1),
+                                             'Patch state missing or invalid'))
+    return header
+
+
+def valid_legacy_spec(value):
+    """Check only the spelling. The caller verifies source identity and containment."""
+    path = Path(value)
+    return (not path.is_absolute() and '://' not in value and '#' not in value and
+            path.suffix == '.md' and path.name != 'tasks.md')
+
+
+def _reference_parts(ref):
+    filename, _, target = ref.partition('#')
+    if filename and target and '#' not in target and not Path(filename).is_absolute() and '://' not in filename:
+        return filename, target
+    return None
+
+
+def _valid_blocker_file(filename):
+    return bool(filename) and not Path(filename).is_absolute() and Path(filename).name == 'tasks.md'
+
+
+def _iter_references(fields):
+    for key, kind in [('rules', 'rule'), ('acs', 'AC')]:
+        for ref in fields.get(key, []):
+            yield key, kind, ref
+    for pair in fields.get('questions', []):
+        for ref in pair:
+            yield 'questions', 'question/criterion', ref
+
+
+def _reference_diagnostics(path, task):
+    """Check declaration syntax without loading dependencies or referenced files."""
+    for ref in task.fields.get('blocked_by', []):
+        filename, sep, target = ref.rpartition('#')
+        if sep and not _valid_blocker_file(filename):
+            yield Diagnostic(path, task.lines['blocked_by'], 'invalid blocker reference: ' + ref, task.id)
+        elif not re.fullmatch(TASK_ID, target):
+            yield Diagnostic(path, task.lines['blocked_by'], 'invalid blocker ID: ' + ref, task.id)
+    for key, kind, ref in _iter_references(task.fields):
+        if _reference_parts(ref) is None:
+            yield Diagnostic(path, task.lines[key], 'invalid ' + kind + ' reference: ' + ref, task.id)
+
+
+def _parse_array(key, value):
+    values = json.loads(value)
+    if not isinstance(values, list):
+        raise ValueError('expected reference array')
+    for entry in values:
+        if key == 'questions':
+            if not isinstance(entry, list) or len(entry) != 2 or not all(isinstance(s, str) for s in entry):
+                raise ValueError('expected reference pair')
+        elif not isinstance(entry, str):
+            raise ValueError('expected reference')
+    return values
+
+
+def parse_tasks(path, lines, header, *, check_references=True):
+    """Parse one list. The caller handles header diagnostics before task diagnostics."""
+    result = TaskDeclarations()
+    issues = result.diagnostics
+    if header.fields.get('format') != 'mingspec-tasks-v1':
+        issues.append(Diagnostic(path, header.lines.get('format', 1),
+                                 'unsupported tasks format; expected mingspec-tasks-v1', unavailable=True))
+        return result
+    headings = {h.line: h for h in iter_headings(lines)}
+    current = None
+    for number, line in enumerate(lines, 1):
+        if line.startswith('## '):
+            match = re.fullmatch(r'## (' + TASK_ID + r') .+', line)
+            if not match:
+                current = None
+                issues.append(Diagnostic(path, number, 'invalid task heading: ' + line))
+                continue
+            tid = match[1]
+            current = result.tasks.get(tid)
+            if current is not None:
+                issues.append(Diagnostic(path, number, 'duplicate task', tid, previous_line=current.line))
+            else:
+                heading = headings[number]
+                title = heading.title[len(tid):].strip()
+                current = result.tasks[tid] = Task(tid, title, number, heading.anchor)
+        if current is None:
+            continue
+        if re.match(r'^- \[[ xX]\]|^- (状态(?:/结果)?|规格|阻塞)[：:]', line):
+            issues.append(Diagnostic(path, number, 'conflicting legacy task declaration', current.id))
+        field_match = re.fullmatch(r'- (state|blocked_by|rules|acs|questions):\s*(.*)', line)
+        if not field_match:
+            continue
+        key, value = field_match[1], field_match[2]
+        if key in current.fields:
+            issues.append(Diagnostic(path, number, 'duplicate field ' + key, current.id,
+                                     previous_line=current.lines[key]))
+        if key != 'state':
+            try:
+                value = _parse_array(key, value)
+            except (ValueError, TypeError):
+                issues.append(Diagnostic(path, number, 'invalid field ' + key, current.id))
+                value = []
+        current.fields[key] = value
+        current.lines[key] = number
+    for tid, task in result.tasks.items():
+        for missing in sorted(FIELDS - task.fields.keys()):
+            issues.append(Diagnostic(path, task.line, 'missing field ' + missing, tid))
+        if task.fields.get('state') not in TASK_STATES:
+            issues.append(Diagnostic(path, task.lines.get('state', task.line), 'invalid task state', tid))
+        if not any(task.fields.get(k) for k in ('rules', 'acs', 'questions')):
+            issues.append(Diagnostic(path, task.line, 'task requires rule, AC or question reference', tid))
+        if check_references:
+            issues.extend(_reference_diagnostics(path, task))
+    if not result.tasks:
+        issues.append(Diagnostic(path, 1, 'empty task scope', unavailable=True))
+    return result
+
+
+def definition_index(lines, structural=None):
+    """Collect the exact positions used for task references, without opening files."""
+    anchors, acs = {}, {}
+    headers, issues = {}, []
+    headings = {h.line: h for h in iter_headings(lines)}
+    acceptance = False
+    legacy_acceptance = False
+    table = 0
+    columns = 0
+    status_column = False
+    for number, line in enumerate(lines, 1):
+        prose = structural[number - 1] if structural is not None else re.sub(r'(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)', '', line)
+        for anchor in re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\'][^>]*>', prose):
+            anchors.setdefault(anchor, []).append(number)
+        heading = headings.get(number)
+        if heading:
+            title, level, actual = heading.title, heading.level, heading.anchor
+            anchors.setdefault(actual, []).append(number)
+            if level <= 2:
+                legacy_acceptance = level == 2 and title == '3. Behavior and Acceptance'
+            if level <= 3:
+                acceptance = legacy_acceptance or (level == 3 and title == 'Acceptance')
+                table = False
+        if not acceptance:
+            continue
+        if line.startswith('|'):
+            cells = [c.strip() for c in line.strip().strip('|').split('|')]
+            # Inside a table, "ID" is itself a valid acceptance identifier.
+            if not table and cells[0] in ('ID', 'ID / 状态'):
+                status_column = cells[0] == 'ID / 状态'
+                table, columns, header_line = 1, len(cells), number
+                continue
+            if table == 1:
+                if len(cells) == columns and all(re.fullmatch(r':?-{3,}:?', c) for c in cells):
+                    table = 2
+                    continue
+                issues.append((number, 'unsupported Acceptance table delimiter'))
+                table = 0
+            if table == 2:
+                cells[0] = re.sub(r'^<a\s+(?:id|name)=["\'][^"\']+["\']\s*></a>\s*',
+                                  '', cells[0])
+                if status_column:
+                    # The status annotates the source. It never proves acceptance.
+                    identifier, _, status = cells[0].partition('/')
+                    if not status.strip() or '/' in status:
+                        issues.append((number, 'unsupported Acceptance table row'))
+                        continue
+                    cells[0] = identifier.strip()
+                if not re.fullmatch(ID, cells[0]) or len(cells) != columns or columns < 2:
+                    issues.append((number, 'unsupported Acceptance table row'))
+                    continue
+                acs.setdefault(cells[0], []).append(number)
+                headers[str(number)] = header_line
+        else:
+            table = False
+    return anchors, acs, headers, issues
 
 
 class Checker:
@@ -83,27 +349,9 @@ class Checker:
         self.documents[path] = visible
         return visible
 
-    def frontmatter(self, path, lines):
-        if not lines or lines[0] != '---':
-            return {}
-        try:
-            end = lines.index('---', 1)
-        except ValueError:
-            self.report(4, path, 'unclosed frontmatter')
-            return {}
-        fields = {}
-        for line in lines[1:end]:
-            if not line.strip():
-                continue
-            match = re.fullmatch(r'([A-Za-z][A-Za-z0-9_-]*):\s*([^\[\]{}\'"|>]+)', line)
-            if not match:
-                self.report(4, path, 'unsupported frontmatter: ' + line)
-                continue
-            key, value = match[1], match[2].strip()
-            if key in fields:
-                self.report(3, path, 'Patch state duplicate' if key == 'status' else 'duplicate field ' + key)
-            fields[key] = value
-        return fields
+    def report_diagnostics(self, path, diagnostics):
+        for issue in diagnostics:
+            self.report(4 if issue.unavailable else 3, path, issue.message, issue.tid)
 
     def check_patch_source(self, path, header):
         spec = path.with_name('spec.md')
@@ -112,8 +360,7 @@ class Checker:
             if spec.is_symlink() or spec.exists():
                 self.report(3, path, 'legacy_spec conflicts with existing spec.md')
                 legacy = None
-            elif (Path(legacy).is_absolute() or '://' in legacy or '#' in legacy or
-                  Path(legacy).suffix != '.md' or Path(legacy).name == 'tasks.md'):
+            elif not valid_legacy_spec(legacy):
                 self.report(3, path, 'invalid legacy_spec: ' + legacy)
                 return
             else:
@@ -131,74 +378,26 @@ class Checker:
                     if same_source:
                         self.report(3, path, 'invalid legacy_spec: source is the task document')
                         return
-                header = self.frontmatter(spec, lines)
-                if legacy is not None and not any(line.strip() for line in lines):
-                    self.report(4, spec, 'empty historical source')
-                elif legacy is not None and 'status' not in header:
+                patch = parse_patch(spec.relative_to(self.root).as_posix(), lines, legacy=legacy is not None)
+                self.report_diagnostics(spec, patch.diagnostics)
+                if legacy is not None and 'status' not in patch.fields and any(line.strip() for line in lines):
                     self.notes.append(str(spec.relative_to(self.root)) +
                                       ': 历史来源未声明 Patch 状态；仅检查任务状态、依赖及引用，不推断历史交付状态。')
-                elif header.get('status') not in PATCH_STATES:
-                    self.report(3, spec, 'Patch state missing or invalid')
 
     def load_tasks(self, path):
         if path in self.tasks:
             return self.tasks[path]
         tasks = self.tasks[path] = {}
         lines = self.read(path)
-        header = self.frontmatter(path, lines) if lines is not None else {}
-        self.check_patch_source(path, header)
-        if lines is None:
-            return tasks
-        if header.get('format') != 'mingspec-tasks-v1':
-            self.report(4, path, 'unsupported tasks format; expected mingspec-tasks-v1')
-            return tasks
-        current = None
-        for line in lines:
-            if line.startswith('## '):
-                match = re.fullmatch(r'## (' + TASK_ID + r') .+', line)
-                current = None
-                if not match:
-                    self.report(3, path, 'invalid task heading: ' + line)
-                    continue
-                current = match[1]
-                if current in tasks:
-                    self.report(3, path, 'duplicate task', current)
-                else:
-                    tasks[current] = {}
-            if current is None:
-                continue
-            if re.match(r'^- \[[ xX]\]|^- (状态(?:/结果)?|规格|阻塞)[：:]', line):
-                self.report(3, path, 'conflicting legacy task declaration', current)
-            field = re.fullmatch(r'- (state|blocked_by|rules|acs|questions):\s*(.*)', line)
-            if not field:
-                continue
-            key, value = field[1], field[2]
-            if key in tasks[current]:
-                self.report(3, path, 'duplicate field ' + key, current)
-            if key != 'state':
-                try:
-                    value = json.loads(value)
-                    valid = isinstance(value, list)
-                    if key == 'questions':
-                        valid = valid and all(isinstance(v, list) and len(v) == 2 and
-                                              all(isinstance(s, str) for s in v) for v in value)
-                    else:
-                        valid = valid and all(isinstance(v, str) for v in value)
-                    if not valid:
-                        raise ValueError('expected reference array')
-                except (ValueError, TypeError):
-                    self.report(3, path, 'invalid field ' + key, current)
-                    value = []
-            tasks[current][key] = value
-        for tid, fields in tasks.items():
-            for missing in sorted(FIELDS - fields.keys()):
-                self.report(3, path, 'missing field ' + missing, tid)
-            if fields.get('state') not in TASK_STATES:
-                self.report(3, path, 'invalid task state', tid)
-            if not any(fields.get(k) for k in ('rules', 'acs', 'questions')):
-                self.report(3, path, 'task requires rule, AC or question reference', tid)
-        if not tasks:
-            self.report(4, path, 'empty task scope')
+        relative = path.relative_to(self.root).as_posix()
+        header = parse_frontmatter(relative, lines or [])
+        self.report_diagnostics(path, header.diagnostics)
+        self.check_patch_source(path, header.fields)
+        if lines is not None:
+            # The tasks command checks references later, in graph and target order.
+            result = parse_tasks(relative, lines, header, check_references=False)
+            self.report_diagnostics(path, result.diagnostics)
+            tasks.update((tid, task.fields) for tid, task in result.tasks.items())
         return tasks
 
     def index_spec(self, path):
@@ -207,62 +406,20 @@ class Checker:
         lines = self.read(path)
         if lines is None:
             return None
-        anchors, slugs, acs = {}, {}, {}
-        acceptance = False
-        legacy_acceptance = False
-        table = 0
-        columns = 0
-        for line in lines:
-            prose = re.sub(r'(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)', '', line)
-            for anchor in re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\'][^>]*>', prose):
-                anchors[anchor] = anchors.get(anchor, 0) + 1
-            heading = re.fullmatch(r'(#{1,6})\s+(.+?)\s*#*\s*', line)
-            if heading:
-                title = heading[2]
-                slug = re.sub(r'[^\w\- ]', '', title.lower()).replace(' ', '-')
-                count = slugs.get(slug, 0)
-                slugs[slug] = count + 1
-                actual = slug + ('-' + str(count) if count else '')
-                anchors[actual] = anchors.get(actual, 0) + 1
-                level = len(heading[1])
-                if level <= 2:
-                    legacy_acceptance = level == 2 and title == '3. Behavior and Acceptance'
-                if level <= 3:
-                    acceptance = legacy_acceptance or (level == 3 and title == 'Acceptance')
-                    table = False
-            if not acceptance:
-                continue
-            if line.startswith('|'):
-                cells = [c.strip() for c in line.strip().strip('|').split('|')]
-                if cells[0] == 'ID':
-                    table, columns = 1, len(cells)
-                    continue
-                if table == 1:
-                    if len(cells) == columns and all(re.fullmatch(r':?-{3,}:?', c) for c in cells):
-                        table = 2
-                        continue
-                    self.report(4, path, 'unsupported Acceptance table delimiter')
-                    table = 0
-                if table == 2:
-                    cells[0] = re.sub(r'^<a\s+(?:id|name)=["\'][^"\']+["\']\s*></a>\s*',
-                                      '', cells[0])
-                    if not re.fullmatch(ID, cells[0]) or len(cells) != columns or columns < 2:
-                        self.report(4, path, 'unsupported Acceptance table row')
-                        continue
-                    acs[cells[0]] = acs.get(cells[0], 0) + 1
-            else:
-                table = False
+        positions, rows, _, issues = definition_index(lines)
+        for _, message in issues:
+            self.report(4, path, message)
+        anchors = {name: len(locations) for name, locations in positions.items()}
+        acs = {name: len(locations) for name, locations in rows.items()}
         self.indices[path] = (anchors, acs)
         return anchors, acs
 
     def check_reference(self, path, tid, ref, kind):
-        if ref.count('#') != 1:
+        parts = _reference_parts(ref)
+        if parts is None:
             self.report(3, path, 'invalid ' + kind + ' reference: ' + ref, tid)
             return
-        filename, target = ref.split('#')
-        if not filename or not target or Path(filename).is_absolute() or '://' in filename:
-            self.report(3, path, 'invalid ' + kind + ' reference: ' + ref, tid)
-            return
+        filename, target = parts
         source = self.resolve(path.parent, filename)
         if source is None:
             return
@@ -275,12 +432,8 @@ class Checker:
     def check_references(self):
         for path, tasks in self.tasks.items():
             for tid, fields in tasks.items():
-                for key, kind in [('rules', 'rule'), ('acs', 'AC')]:
-                    for ref in fields.get(key, []):
-                        self.check_reference(path, tid, ref, kind)
-                for pair in fields.get('questions', []):
-                    for ref in pair:
-                        self.check_reference(path, tid, ref, 'question/criterion')
+                for _, kind, ref in _iter_references(fields):
+                    self.check_reference(path, tid, ref, kind)
 
     def check_graph(self, start):
         queue, queued, edges = [start], {start}, {}
@@ -291,7 +444,7 @@ class Checker:
                 for ref in task.get('blocked_by', []):
                     if '#' in ref:
                         filename, target = ref.rsplit('#', 1)
-                        if not filename or Path(filename).is_absolute() or Path(filename).name != 'tasks.md':
+                        if not _valid_blocker_file(filename):
                             self.report(3, path, 'invalid blocker reference: ' + ref, tid)
                             continue
                         source = self.resolve(path.parent, filename)

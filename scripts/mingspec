@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Initialize project skeletons and inspect task declarations or spec size."""
+"""Initialize project skeletons, check declarations and search project documents."""
 
 import argparse
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 sys.dont_write_bytecode = True
 
@@ -68,6 +68,136 @@ def initialize(target):
         print(f'创建：{name}')
 
 
+def index_value(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError('参数值不能为空或全为空白')
+    return value
+
+
+def patch_directory(value):
+    index_value(value)
+    if Path(value).is_absolute() or PureWindowsPath(value).anchor:
+        raise argparse.ArgumentTypeError('--patch 必须是项目相对目录')
+    return value
+
+
+def spec_file(value):
+    index_value(value)
+    if Path(value).is_absolute() or PureWindowsPath(value).anchor:
+        raise argparse.ArgumentTypeError('--spec 必须是项目相对路径')
+    return value
+
+
+def preview_path(value):
+    index_value(value)
+    path = Path(value)
+    if (PureWindowsPath(value).anchor or path.is_absolute() or '..' in path.parts
+            or '\\' in value or ':' in value or any(ord(c) < 32 for c in value)
+            or path.suffix.lower() != '.html' or value.endswith(('/', '/.'))):
+        raise argparse.ArgumentTypeError('--out 必须是项目内的相对 .html 文件路径')
+    return path.as_posix()
+
+
+class Once(argparse.Action):
+    """Reject repeated arguments even if both values are identical."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f'{option_string} 不能重复')
+        setattr(namespace, self.dest, values if self.nargs != 0 else True)
+
+
+def add_index(commands):
+    index = commands.add_parser('index', help='检索项目 Markdown 或生成离线预览')
+    sub = index.add_subparsers(dest='action', required=True)
+    search = sub.add_parser('search', allow_abbrev=False, help='检索规则、Patch、任务或经验')
+    search.add_argument('--root', type=index_value, required=True, help='目标项目根目录')
+    search.add_argument('--scope', choices=('current', 'patches', 'tasks', 'runbook'),
+                        default='current', help='默认查询现行规格')
+    term = search.add_mutually_exclusive_group()
+    term.add_argument('query', type=index_value, nargs='?', help='连续字面关键词，省略时列出全部')
+    term.add_argument('--id', type=index_value, help='区分大小写的完整 ID')
+    search.add_argument('--domain', type=index_value, help='稳定域 ID')
+    search.add_argument('--module', type=index_value, help='完整模块 ID')
+    search.add_argument('--patch', type=patch_directory, help='相对项目根的 Patch 目录')
+    search.add_argument('--snapshot', type=index_value, help='仅当来源快照仍一致时返回结果')
+    search.add_argument('--json', action='store_true', help='输出结构化结果')
+    mode = search.add_mutually_exclusive_group()
+    mode.add_argument('--enable-cache', action='store_true', help='获准后为本项目启用缓存')
+    mode.add_argument('--read-only', action='store_true', help='本次只用内存，跳过配置和磁盘库')
+    search.add_argument('--cache-dir', type=index_value, help='启用时指定项目内专用目录')
+    context = sub.add_parser('context', allow_abbrev=False, help='组装任务、规则或验收条件的上下文')
+    context.add_argument('--root', type=index_value, required=True, action=Once, help='目标项目根目录')
+    source = context.add_mutually_exclusive_group(required=True)
+    source.add_argument('--patch', type=patch_directory, action=Once, help='相对项目根的 Patch 目录')
+    source.add_argument('--spec', type=spec_file, action=Once, help='相对项目根的登记主规格，仅配合 --rule')
+    target = context.add_mutually_exclusive_group(required=True)
+    target.add_argument('--task', type=index_value, action=Once, help='Patch 中的完整任务 ID')
+    target.add_argument('--ac', type=index_value, action=Once, help='Patch 中的完整验收条件 ID')
+    target.add_argument('--rule', type=index_value, action=Once, help='规格中的规则 ID 或兼容别名')
+    context.add_argument('--impact', action=Once, nargs=0, help='追查下游任务、正文线索和指定 AC 的文件记录')
+    context.add_argument('--snapshot', type=index_value, action=Once, help='核对同一目标、影响模式和来源的快照')
+    context.add_argument('--read-only', action=Once, nargs=0, help='本次只用内存，跳过配置和磁盘库')
+    context.add_argument('--json', action=Once, nargs=0, help='输出结构化结果')
+    context.set_defaults(enable_cache=False, cache_dir=None)
+    preview = sub.add_parser('preview', allow_abbrev=False, help='从已启用索引的项目生成离线 HTML',
+                             description='重新读取本项目 Markdown，生成一份可直接打开的离线预览。')
+    preview.add_argument('--root', type=index_value, required=True, action=Once, help='目标项目根目录')
+    preview.add_argument('--out', type=preview_path, action=Once,
+                         help='相对项目根的 HTML 文件，父目录须存在，默认 ming-index.html')
+    preview.add_argument('--json', action=Once, nargs=0, help='输出文件位置、快照和数量')
+    preview.set_defaults(enable_cache=False, cache_dir=None, read_only=False)
+    return search, context
+
+
+def check_preview_installation():
+    """Do not silently assemble a preview from several installations."""
+    from importlib.util import find_spec
+
+    # Check before importing even the first index module. In particular,
+    # impact is normally imported only when assembling a non-empty target.
+    for name in ('mingspec_index', 'mingspec_index_context', 'mingspec_index_impact',
+                 'mingspec_index_markdown', 'mingspec_index_preview', 'mingspec_index_store',
+                 'mingspec_tasks'):
+        expected = PRODUCT / 'scripts' / (name + '.py')
+        try:
+            spec = find_spec(name)
+            if (spec and spec.origin and Path(spec.origin).resolve(strict=True) == expected
+                    and expected.is_file() and expected.stat().st_size):
+                continue
+        except (OSError, RuntimeError, ValueError):
+            pass
+        raise ImportError(f'当前安装缺少可用的 scripts/{name}.py 或模块来自其他位置')
+
+
+def run_index(search, context, args):
+    if args.action == 'context':
+        if args.spec and not args.rule:
+            context.error('--spec 只能与 --rule 同用')
+        args.impact = bool(args.impact)
+    elif args.action == 'search':
+        if args.cache_dir is not None and not args.enable_cache:
+            search.error('--cache-dir 仅可与 --enable-cache 同用')
+        if args.patch is not None and args.scope not in ('patches', 'tasks'):
+            search.error('--patch 仅适用于 patches 和 tasks')
+        if args.scope == 'runbook' and (args.domain or args.module or args.id):
+            search.error('runbook 仅接受列表或关键词查询')
+    sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')
+    try:
+        if args.action == 'preview':
+            check_preview_installation()
+        from mingspec_index import execute
+        return execute(args)
+    except ImportError as exc:
+        message = f'无法加载检索模块，请核对完整产品与 Python SQLite 支持：{exc}'
+        if args.json:
+            print(json.dumps({'error': {'code': 'INDEX_ERROR', 'message': message}},
+                             ensure_ascii=False))
+        else:
+            print(f'INDEX_ERROR: {message}', file=sys.stderr)
+        return 1
+
+
 def main():
     parser = argparse.ArgumentParser(prog='mingspec')
     parser.add_argument('--version', action='store_true', help='读取并显示产品版本')
@@ -80,6 +210,7 @@ def main():
     size = commands.add_parser('spec-size', help='只读统计主规格或 Patch 候选行数，超过 300 行提醒评估拆分')
     size.add_argument('--root', required=True, help='项目根目录')
     size.add_argument('--spec', required=True, help='相对项目根的模块主规格或 Patch 候选 spec.md 路径')
+    index_parsers = add_index(commands)
     args = parser.parse_args()
     if args.version:
         if args.command is not None:
@@ -87,6 +218,8 @@ def main():
         return show_version()
     if args.command is None:
         parser.error('the following arguments are required: command')
+    if args.command == 'index':
+        return run_index(*index_parsers, args)
     if args.command == 'spec-size':
         from mingspec_size import check_spec_size
         return check_spec_size(args.root, args.spec)

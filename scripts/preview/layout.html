@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-@@DIGEST@@'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>@@TITLE@@</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<noscript>需要启用本地 JavaScript 才能筛选离线快照。</noscript>
+<div class="app" id="app">
+<aside id="sidebar" aria-label="项目与业务域"></aside>
+<section class="workspace">
+<header id="bar"></header>
+<div id="panels">
+<section id="navigator" aria-label="浏览目录"></section>
+<main id="main" tabindex="-1"></main>
+</div>
+</section>
+</div>
+<div id="shade" hidden></div>
+<dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<dialog id="finder" aria-label="全局搜索"></dialog>
+<script type="application/json" id="snapshot">@@DATA@@</script>
+<script>@@LOGIC@@</script>
+</body>
+</html>

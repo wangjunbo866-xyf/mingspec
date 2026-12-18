@@ -1,6 +1,6 @@
 ---
 name: ming-archive
-description: 对指定 Patch 做部分吸收或完整规格收尾，核对验收与独立审查，将已交付规则写入主规格并同步来源、状态和导航。
+description: 查询指定 Patch 能否收尾，或获准后部分吸收、完整收尾。核对实现、验收和独立审查，将已交付规则写回主规格并同步导航。
 ---
 
 # Ming Archive
@@ -15,13 +15,16 @@ description: 对指定 Patch 做部分吸收或完整规格收尾，核对验收
 
 ## Choose the Scope
 
-读取[规格收尾](references/closure.md#evidence-and-scope)，确定本次是部分吸收还是完整收尾。列出完整规则及其适用验收范围，关联仍留候选的内容；查询在证据核对后答复可吸收范围与缺口。
+按[收尾范围](references/closure.md#evidence-and-scope)核对主规格已吸收的条款和项目约定的验收单位，再判断剩余规则能否独立吸收。保留每条规则的完整条件及其适用场景。
 
 ## Check the Evidence
 
 1. 含 tasks.md 时先执行 [Run Task Checks](../ming-tickets/references/task-checks.md)；无任务时记录不适用。
-2. 按[收尾交接](references/closure.md#evidence-and-scope)判定可吸收范围；待审材料按 [Consolidate by Rule](references/closure.md#consolidate-by-rule)准备，通过审查后才确认吸收。
-3. 将实现/验证缺口交执行者，业务决定交 Ming Spec，任务引用/依赖/结果问题交 [Ming Tickets](../ming-tickets/SKILL.md)。列明可独立吸收项及仍阻塞项。
+   - 按[公共授权](../ming-spec/references/shared-boundaries.md#authorization)可从项目根用 [`index context --root . --patch DIR --ac ID --json`](../../USAGE.md#read-task-context-and-trace-impact) 定位证据，`DIR` 取项目相对路径。查已有任务改用 `--task ID`。只读查询加 `--read-only`。
+   - 沿 `evidence`、`closure` 核对原件和现行版本，索引不可用或有缺口时直接回查原记录。
+2. [从规则核对实际交付](references/closure.md#compare-rules-and-delivery)，反查差异与最初影响判断。按[收尾交接](references/closure.md#evidence-and-scope)判定可吸收范围；待审材料按 [Consolidate by Rule](references/closure.md#consolidate-by-rule)准备，通过审查后才确认吸收。
+3. 将实现/验证缺口交执行者，业务决定交 Ming Spec，任务引用/依赖/结果问题交 [Ming Tickets](../ming-tickets/SKILL.md)。
+4. 查询先答能否整体收尾。尚待评审时，明确现有成果能否交给谁评审、依据或缺口。再按主规格位置和版本分清**已吸收、本次新增可吸收、仍留候选**，没有新增可收项就明说。涉及部署时，按环境对照最新变更记录与候选，写明实际在用的版本及叠加项。把当时验过的组合、临时切换和待做的回退分开，现状缺证处标未知。逐项给证据和补证人，区分可送审与审查已通过。只读查询到此结束。
 
 ## Consolidate and Reconcile
 

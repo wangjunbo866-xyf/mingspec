@@ -1,4 +1,4 @@
-"""Task declarations checked through the public CLI in real projects."""
+"""Single-file declaration parsing and public CLI checks in real projects."""
 import json
 import os
 import shutil
@@ -7,8 +7,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 CLI = Path(__file__).resolve().parents[1] / 'scripts/mingspec'
+with patch.object(sys, 'path', [str(CLI.parent), *sys.path]):
+    import mingspec_tasks as declarations
+
 SPEC = '''---
 status: draft
 revision: R1
@@ -41,6 +45,108 @@ def snapshot(root):
     return {str(p.relative_to(root)): ('link', os.readlink(p)) if p.is_symlink()
             else ('dir',) if p.is_dir() else ('file', p.read_bytes())
             for p in root.rglob('*')}
+
+
+class DeclarationParsing(unittest.TestCase):
+    def test_definition_positions_do_not_merge_ac_rows_and_independent_anchors(self):
+        lines = ['## 3. Behavior and Acceptance', '### Legacy',
+                 '| ID / 状态 | 预期 |', '| --- | --- |',
+                 '| <a name="AC-1"></a> AC-1 / 已记录 | 原文 |',
+                 '| AC-1 / 未运行 | 重名 |', '| AC-2 / | 缺状态 |',
+                 '## Another', '### Example', '### Example', '<a id="example"></a>']
+        anchors, acs, headers, issues = declarations.definition_index(lines)
+        self.assertEqual(anchors['AC-1'], [5])
+        self.assertEqual(acs, {'AC-1': [5, 6]})
+        self.assertEqual(headers, {'5': 3, '6': 3})
+        self.assertEqual(anchors['example'], [9, 11])
+        self.assertEqual(anchors['example-1'], [10])
+        self.assertEqual(issues, [(7, 'unsupported Acceptance table row')])
+
+    def test_question_pair_shape_is_checked_before_resolving_either_anchor(self):
+        for pair, valid in [(['spec.md#q'], False), (['spec.md#q', 'spec.md#unknown'], True)]:
+            lines = ['---', 'format: mingspec-tasks-v1', '---']
+            lines += task(questions=[pair]).splitlines()
+            result = declarations.parse_tasks('tasks.md', lines,
+                                               declarations.parse_frontmatter('tasks.md', lines))
+            self.assertEqual(result.tasks['T1'].lines['questions'], len(lines))
+            self.assertEqual([(d.line, d.message) for d in result.diagnostics],
+                             [] if valid else [(len(lines), 'invalid field questions')])
+
+    def test_header_reports_both_positions_and_leaves_status_policy_to_the_caller(self):
+        lines = ['---', 'status: current', 'version: current-v1', 'version: rev: 2 # tag', '---']
+        header = declarations.parse_frontmatter('spec.md', lines)
+        self.assertEqual(header.fields, {'status': 'current', 'version': 'rev: 2 # tag'})
+        self.assertEqual(header.lines, {'status': 2, 'version': 4})
+        self.assertEqual([(d.path, d.line, d.previous_line, d.message) for d in header.diagnostics],
+                         [('spec.md', 4, 3, 'duplicate field version')])
+        parsed = declarations.parse_patch('spec.md', lines)
+        self.assertEqual([(d.line, d.message) for d in parsed.diagnostics],
+                         [(4, 'duplicate field version'), (2, 'Patch state missing or invalid')])
+        historical = declarations.parse_patch('proposal.md', ['## Rule'], legacy=True)
+        self.assertEqual(historical.fields, {})
+        self.assertEqual(historical.diagnostics, [])
+        for text, number, message in [
+            (['---', 'status: accepted'], 1, 'unclosed frontmatter'),
+            (['---', 'status: "ready"', '---'], 2, 'unsupported frontmatter: status: "ready"'),
+            (['', '  '], 1, 'empty historical source'),
+        ]:
+            with self.subTest(text=text):
+                result = declarations.parse_patch('proposal.md', text, legacy=True)
+                self.assertEqual([(d.line, d.message, d.unavailable) for d in result.diagnostics],
+                                 [(number, message, True)])
+
+    def test_task_locations_use_original_lines_ids_and_document_wide_anchors(self):
+        path = 'patch/tasks.md'
+        lines = ['---', 'format: mingspec-tasks-v1', 'legacy_spec: proposal.md', '---',
+                 '# 1.1 Deliver Result']
+        lines += task('1.1', blockers=['1.1'], rules=['missing.md#rule'], acs=[]).splitlines()
+        before = lines.copy()
+        header = declarations.parse_frontmatter(path, lines)
+        result = declarations.parse_tasks(path, lines, header)
+        self.assertEqual(header.fields['legacy_spec'], 'proposal.md')
+        self.assertEqual(header.lines['legacy_spec'], 3)
+        self.assertEqual(header.diagnostics + result.diagnostics, [])
+        self.assertEqual(list(result.tasks), ['1.1'])
+        item = result.tasks['1.1']
+        self.assertEqual((item.id, item.title, item.line, item.anchor),
+                         ('1.1', 'Deliver Result', 7, '11-deliver-result-1'))
+        self.assertEqual(item.fields, {'state': 'pending', 'blocked_by': ['1.1'],
+                                       'rules': ['missing.md#rule'], 'acs': [], 'questions': []})
+        self.assertEqual(item.lines, {'state': 8, 'blocked_by': 9, 'rules': 10, 'acs': 11, 'questions': 12})
+        self.assertEqual(lines, before)
+
+    def test_task_diagnostics_locate_repeated_and_invalid_declarations(self):
+        path = 'patch/tasks.md'
+        lines = ['---', 'format: mingspec-tasks-v1', '---', '## T1 First',
+                 '- state: pending', '- state: done', '- rules: []', '- acs: []', '- questions: [1]',
+                 '- [x] Done', '## T1 Again', '## Notes']
+        header = declarations.parse_frontmatter(path, lines)
+        result = declarations.parse_tasks(path, lines, header)
+        self.assertEqual([(d.line, d.previous_line, d.tid, d.message) for d in result.diagnostics], [
+            (6, 5, 'T1', 'duplicate field state'),
+            (9, None, 'T1', 'invalid field questions'),
+            (10, None, 'T1', 'conflicting legacy task declaration'),
+            (11, 4, 'T1', 'duplicate task'),
+            (12, None, None, 'invalid task heading: ## Notes'),
+            (4, None, 'T1', 'missing field blocked_by'),
+            (6, None, 'T1', 'invalid task state'),
+            (4, None, 'T1', 'task requires rule, AC or question reference'),
+        ])
+
+    def test_reference_syntax_is_checked_without_resolving_targets(self):
+        path = 'patch/tasks.md'
+        lines = ['---', 'format: mingspec-tasks-v1', '---']
+        lines += task(blockers=['bad.md#T1', '1..2'], rules=['#x'], acs=['spec.md#'],
+                      questions=[['bad', 'missing.md#criterion']]).splitlines()
+        header = declarations.parse_frontmatter(path, lines)
+        parsed = declarations.parse_tasks(path, lines, header)
+        self.assertEqual([(d.line, d.message) for d in parsed.diagnostics], [
+            (7, 'invalid blocker reference: bad.md#T1'),
+            (7, 'invalid blocker ID: 1..2'),
+            (8, 'invalid rule reference: #x'),
+            (9, 'invalid AC reference: spec.md#'),
+            (10, 'invalid question/criterion reference: bad'),
+        ])
 
 
 class TaskChecks(unittest.TestCase):
@@ -168,6 +274,44 @@ class TaskChecks(unittest.TestCase):
                 self.write_patch(self.patch, body, spec)
                 self.assertEqual(self.run_cli().returncode, code)
 
+    def test_status_in_first_acceptance_cell_is_not_part_of_the_id(self):
+        spec = SPEC.replace('### Acceptance', '## 3. Behavior and Acceptance')
+        later = ('\n### Later checks\n| ID / 状态 | Result |\n| --- | --- |\n'
+                 '| <a id="PA-V19"></a>PA-V19 / 未运行 | First check |\n'
+                 '| PA-V20 / 未通过 | Second check |\n')
+        spec = spec.replace('## Question', later + '\n## Question')
+        refs = ['spec.md#AC-1', 'spec.md#PA-V19', 'spec.md#PA-V20']
+        self.write_patch(self.patch, task(rules=['spec.md#PA-V19'], acs=refs), spec)
+        before = snapshot(self.root)
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_status_table_keeps_acceptance_scope_and_rejects_ambiguous_rows(self):
+        table = '| ID / 状态 | Result |\n| --- | --- |\n| AC-2 / 未运行 | Check |\n'
+        base = SPEC.split('### Acceptance')[0] + '### Acceptance\n'
+        for spec, target, code in [
+            (base + table, 'AC-2', 0),
+            (base + table + '| ID / 状态 | Same spelling as header |\n', 'ID', 0),
+            (base + table + '| ID | Missing status |\n', 'AC-2', 4),
+            (base + table.replace('ID / 状态', 'ID').replace('AC-2 / 未运行', 'ID'), 'ID', 0),
+            (base + table + '\n| ID | Result |\n| --- | --- |\n| AC-3 | Check |\n', 'AC-3', 0),
+            (SPEC + '\n' + table, 'AC-2', 3),
+            (base + table, 'AC-3', 3),
+            (base + table + '\n' + table.replace('未运行', '通过'), 'AC-2', 3),
+            (SPEC + '\n### Acceptance\n' + table.replace('AC-2', 'AC-1'), 'AC-1', 3),
+            (base + table.replace(' / 未运行', ''), 'AC-2', 4),
+            (base + table.replace('未运行', '  '), 'AC-2', 4),
+            (base + table.replace('未运行', 'AC-3 / 未运行'), 'AC-2', 4),
+            (base + table.replace('AC-2', '1.2'), 'AC-2', 4),
+            (base + table.replace('ID / 状态', 'ID'), 'AC-2', 4),
+            (base + table.replace('---', 'bad'), 'AC-2', 4),
+        ]:
+            with self.subTest(spec=spec, target=target):
+                self.write_patch(self.patch, task(acs=['spec.md#' + target]), spec)
+                result = self.run_cli()
+                self.assertEqual(result.returncode, code, result.stdout)
+
     def test_legacy_conflict_keeps_unreadable_symlink_diagnostics(self):
         product = self.root / 'readable product'
         shutil.copytree(CLI.parent, product)
@@ -232,6 +376,55 @@ class TaskChecks(unittest.TestCase):
         self.write_patch(self.patch, task() + examples)
         result = self.run_cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_task_reader_keeps_its_original_code_and_comment_order(self):
+        for example, code in [
+            ('`<!--`', 4), ('    <!--', 4), ('```text\n<!--\n```', 0),
+            ('<!--', 4), ('```text', 4), ('`literal', 0), (r'\`literal', 0),
+            ('    ## T2 Ignored\n    - state: done', 0),
+        ]:
+            with self.subTest(example=example):
+                self.write_patch(self.patch, task() + '\n' + example + '\n')
+                before = snapshot(self.root)
+                result = self.run_cli()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, '')
+                expected = ('UNAVAILABLE patch/tasks.md: unclosed code fence or comment' if code else
+                            '当前声明检查通过；不证明任务真实完成、状态历史或业务验收。')
+                self.assertEqual(result.stdout, 'CHECKED patch/tasks.md#T1\n' + expected + '\n')
+                self.assertEqual(snapshot(self.root), before)
+
+    def test_task_diagnostics_keep_header_patch_task_graph_and_reference_order(self):
+        body = task(state='done', blockers=['T1', '1..2'], rules=['spec.md#missing', 'bad'])
+        self.write_patch(self.patch, body + '- state: bad\n',
+                         SPEC.replace('status: draft', 'status: ready\nstatus: bad'))
+        path = self.patch / 'tasks.md'
+        initial = path.read_text()
+        path.write_text(initial.replace('format: mingspec-tasks-v1', 'format: old\nformat: mingspec-tasks-v1'))
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(result.stdout.splitlines(), [
+            'CHECKED patch/tasks.md#T1',
+            'FAIL patch/tasks.md: duplicate field format',
+            'FAIL patch/spec.md: Patch state duplicate',
+            'FAIL patch/spec.md: Patch state missing or invalid',
+            'FAIL patch/tasks.md#T1: duplicate field state',
+            'FAIL patch/tasks.md#T1: invalid task state',
+            'FAIL patch/tasks.md#T1: invalid blocker ID: 1..2',
+            f'FAIL patch/tasks.md#T1: dependency cycle -> {path.resolve()}#T1',
+            'FAIL patch/tasks.md#T1: missing or ambiguous rule: spec.md#missing',
+            'FAIL patch/tasks.md#T1: invalid rule reference: bad',
+        ])
+        path.write_text(initial.replace('format: mingspec-tasks-v1', 'format: old'))
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(result.stdout.splitlines(), [
+            'FAIL patch/spec.md: Patch state duplicate',
+            'FAIL patch/spec.md: Patch state missing or invalid',
+            'UNAVAILABLE patch/tasks.md: unsupported tasks format; expected mingspec-tasks-v1',
+        ])
 
     def test_unavailable_files_and_root_escape_never_pass_or_block(self):
         for filename, data in [('tasks.md', b'\xff'), ('spec.md', b'\xff')]:

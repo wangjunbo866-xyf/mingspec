@@ -14,7 +14,15 @@ mingspec 为持续演进的项目组织需求与上下文，让人和 AI **沿�
 
 每层索引只说明本层的职责和下一步去哪里。处理订单查询时，先定位订单域和查询模块，再完整读取受影响规则及必要依赖；接手者有路径可循，Agent 也有明确的阅读范围。已有项目沿用确定的 README/readme 文件名，不建立两套索引。
 
-下面是一个使用方项目的示例；业务目录由项目实际职责决定，按需建立：
+[Ming Index](USAGE.md#search-project-documents) 可按关键词或 ID 查现行规则、Patch、任务和经验。例如查 `T1` 能看到各个同名任务所属的 Patch、文件与行号。可在项目根运行 `python3 -B "<product>/scripts/mingspec" index search --root . --read-only --scope tasks --id T1` 试查，`<product>` 为实际产品目录。获准后用 `--enable-cache` 替换 `--read-only` 启用一次，后续普通查询会核对原文并增量更新本地 SQLite。无需常驻服务。
+
+选定 Patch 后，用 [`index context`](USAGE.md#read-task-context-and-trace-impact) 查某个任务的规则、验收条件、前置任务和证据位置。准备修改一条规则或验收条件时，可查哪些任务直接引用了它，加 `--impact` 还能看到哪些后续任务依赖它们。按给出的行号核对原文，再查实际调用方和测试。
+
+也可以[直接告诉编程助手](USAGE.md#ming-index-prompts)“用 Ming Index 为当前项目启用增量索引，生成离线可视化页面，并给我打开链接”。
+
+项目启用索引后，运行 [`index preview --root .`](USAGE.md#generate-an-offline-preview) 生成 `ming-index.html`。用浏览器打开即可按业务域查看规则、任务进度、依赖图和验收条件。点击依赖两端可查看各自所属 Patch 的任务。遇到“影响未知”时，按页面标出的行号回读原文。修改 Markdown 后重跑命令并刷新页面。
+
+下图是使用方项目的一个示例，业务目录按实际职责建立。
 
 ```text
 AGENTS.md                         # 项目摘要、约定与导航
@@ -69,13 +77,15 @@ mingspec/
 | AC-02：输入错误 | 如果开始日期晚于结束日期，那么订单列表应阻止本次查询，并提示“开始日期不能晚于结束日期”。 |
 | AC-03：无匹配结果 | 当用户提交起止日期、开始日期不晚于结束日期且查询无匹配订单时，订单列表应显示空结果，并保留用户已选择的起止日期。 |
 
+怎样知道 AC-01 的测试真的检查了截止日？取一张当天订单，在授权的隔离副本里把 `<=` 改成 `<`。如果同一测试仍通过，就要检查它有没有选中这张订单、有没有断言返回结果。收尾时还要反查这次修改是否意外影响了共用筛选器的导出功能。参见[关键断言对照](skills/ming-spec/references/shared-boundaries.md#challenge-a-critical-check)和[交付核对](skills/ming-archive/references/closure.md#compare-rules-and-delivery)。
+
 这些是写法示例，日期口径等业务条件仍需项目确认。句式帮助暴露缺失条件，验收编号让任务、测试和审查能引用同一预期；实际测试与独立审查负责判断实现是否满足要求。完整写法见 [EARS Requirements](skills/ming-spec/references/spec-anchors.md#ears-requirements)。
 
 本仓现行主规格已统一 EARS，保留规则 ID、锚点、条件、例外与验收含义；历史 Patch 和实际验证记录保留原时点写法。对于使用方的旧规格，继续采用“新增即用 EARS，改到哪条就转换哪条”的渐进策略，转换受影响规则的规范正文、场景与验收预期；仅修链接、错字或导航时沿用原表达。具体边界见 [Legacy Rule Migration](skills/ming-spec/references/spec-anchors.md#legacy-rule-migration)。
 
 ### 6. Carry Project Knowledge into the Next Change
 
-**让已确认的经验可以复用，让团队延续自己的执行方式。** Runbook 保存决策的背景与取舍、容易重复遇到的问题，以及有验证依据的操作方法。换人、换 Agent 或开始下一次变更时，可以从项目入口找到这些资料，减少重复调查和遗漏约定。
+**让已确认的经验可以复用，让团队延续自己的执行方式。** Runbook 保存决策的背景与取舍、容易重复遇到的问题，以及有验证依据的操作方法。分析具体需求、拆任务和接手实施时，先按对象和症状[查找适用经验](skills/ming-runbook/SKILL.md#find-relevant-experience)，核对版本后再决定哪些约束和检查需要沿用。
 
 业务规则归规格，可复用经验归 Runbook，单次执行证据留原任务。团队可以继续使用已有的编码、测试和评审方式，由四个 Skill 协助组织上下文、需求、任务与收尾。知识需要按实际结果维护，文件存在并不代表 Agent 已读取或正确执行。详见 [Knowledge Types](skills/ming-runbook/references/knowledge-types.md)。
 
@@ -98,13 +108,14 @@ mingspec 的差异化价值在于默认采用的实践组合与组织重点。�
 
 | 工具 | 可以优先考虑的需要 | 公开方法与能力 |
 | --- | --- | --- |
-| mingspec | 长期维护按业务模块组织的需求与上下文，重视多人、多 Agent 接手以及人类审阅 | 分层索引、业务地图、模块内 Patch、小步演进、EARS 与验收引用、Runbook 经验维护，通过四个 Skill 配合使用。 |
-| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | 围绕具体变更开展提案、设计、实施与归档，并使用其工具集成和共享规格能力 | 以 specs 与 changes 组织规格和变更，归档时更新规格；支持迭代工作方式，提供跨仓共享规格的 Stores（beta）。 |
-| [Spec Kit](https://github.com/github/spec-kit) | 从规格推进到计划、任务、实施与结果核对，或定制团队开发流程 | 提供结构化流程与可复用模板，通过扩展、预设和工作流等机制定制过程；也提供既有规格演进的指引。 |
+| mingspec | 长期维护按业务模块组织的需求，交接时要能解释一项行为凭什么算交付 | 通过四个 Skill 查找相关经验、梳理待决问题、核对规则与实际差异，按完整规则吸收。跨仓依赖沿用权威来源的固定修订。 |
+| [OpenSpec v2.4.1](https://github.com/Fission-AI/OpenSpec/blob/v2.4.1/README.md) | 多个代码仓库共用一份规划和规格 | 用 specs 与 changes 组织规格和变更。Stores（beta）支持独立规划仓库，多个团队可只读引用同一来源。 |
+| [Spec Kit v1.5.0](https://github.com/github/spec-kit/blob/v1.5.0/templates/commands/converge.md) | 已经按规格、计划和任务实施，需要复查交付差距 | converge 从规格重新核对实现，找出任务清单未暴露的缺口，再规划后续处理。 |
+| [Matt Pocock Skills v1.3.2](https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/wayfinder/SKILL.md) | 方向已定，实施前还有多个相互依赖的选择 | Wayfinder 把待决问题拆成查证、原型、讨论和前置工作，用依赖关系找出可以先解决的问题。 |
 
-竞品说明依据上述官方仓库于 2026-11-12 的公开内容，后续能力可能变化。选择 mingspec 的理由，是你认同并需要这套业务组织与上下文维护方式；其他工具也可以通过配置和团队约定实现部分相近实践。
+以上比较按 2026-12-15 核对的上游版本说明。选用时可先看团队当前最难处理的是共享来源、实现核对、决定顺序，还是长期维护业务规则。
 
-mingspec 当前仍是 beta。实际适用性需要在项目中验证，运行平台与宿主加载的已知边界见 [Current Limits](#current-limits)。规格和知识保存在项目文件中，可阅读、修改和纳入版本管理；实施与测试可以继续使用团队已有方式。
+运行平台与宿主加载的已知边界见 [Current Limits](#current-limits)。规格和知识保存在项目文件中，可阅读、修改和纳入版本管理；实施与测试可以继续使用团队已有方式。
 
 <a id="use-the-skills"></a>
 ## Four Skills
@@ -114,14 +125,14 @@ mingspec 当前仍是 beta。实际适用性需要在项目中验证，运行平
 | Ming Spec | 开始做功能或修改需求时 | 需求说明：做什么、哪些情况需要考虑、怎样判断完成 |
 | Ming Tickets | 需求明确，需要安排工作时 | 任务清单：每项做什么、先后顺序、怎样检查结果 |
 | Ming Archive | 功能经过验收和独立检查后 | 更新后的功能说明，清楚区分已完成和仍待完成的内容 |
-| Ming Runbook | 接入已有项目，或形成可复用经验时 | 整理后的项目入口、确认的决定，以及下次能用上的经验 |
+| Ming Runbook | 任务开始前查经验、接入项目或沉淀已验证的经验时 | 整理后的项目入口、确认的决定，以及下次能用上的经验 |
 
 按当前需要选择即可，不必每次调用全部四个。只想讨论或写需求时，可以明确说“先不实施”；整理任务也不会自动启动代码修改。编写代码和测试由你选定的执行者完成；独立检查交给未参与这部分工作的评审者，可以是另一位开发者或另一个 AI，检查是否符合需求和项目约定。
 
 <a id="project-installation"></a>
 ## Installation
 
-先将公开产品仓库完整下载或克隆到本地，保留公开包内的目录和文件，不能只复制四份 Skill 说明。自行从开发源码准备安装包时，按 [Installation Details](USAGE.md#installation-details) 保留公开资源并排除内部资料。使用 mingspec 需要能读取本地项目文件并加载 Skill 的 AI 编程助手；配套命令工具需要 Python 3.9 或以上版本。
+先将公开产品仓库完整下载或克隆到本地，保留公开包内的目录和文件，不能只复制四份 Skill 说明。自行从开发源码准备安装包时，按 [Installation Details](USAGE.md#installation-details) 保留公开资源并排除内部资料。使用 mingspec 需要能读取本地项目文件并加载 Skill 的 AI 编程助手。配套命令工具需要 Python 3.9 或以上版本，Ming Index 的检索、上下文和预览命令还需要标准库的 `sqlite3` 模块。
 
 以下是 WSL/Linux 下的项目安装方式。先在所用助手的 Skill 设置或说明中确认它支持从项目 `.agents/skills/` 目录加载指引；无法确认时先不要执行命令，不同助手的安装入口可能不同。把 `/path/to/mingspec` 换成下载后的产品目录，把 `/path/to/your-project` 换成你要开发的项目目录。先检查是否已有同名文件或链接；来源不明时保留现场，不覆盖或删除。
 
@@ -197,11 +208,12 @@ python3 "/path/to/mingspec/scripts/mingspec" --version
 ## Current Limits
 
 - 工作由编程助手在对话中执行，依赖助手实际加载并遵循 Skill；没有后台监听或跨会话自动运行。
-- 需求和任务文档帮助组织工作，不能代替代码实现、测试、验收和独立检查。配套工具只补空框架、检查任务声明或提醒说明过长，不判断功能是否正确。
-- 修改文件和执行操作以你的授权范围为准。只读请求保持只读；安装、迁移或整理资料不会自动获得提交、发布或部署权限。
+- 需求和任务文档帮助组织工作，不能代替代码实现、测试、验收和独立检查。配套工具可补空框架、检查任务声明、提醒说明过长和定位项目原文。检索结果和待回读路径都需核对，工具不判断功能是否正确。
+- 修改文件和执行操作以你的授权范围为准。项目已启用时，普通检索只维护获准的本地索引。只读或不保存请求用 `--read-only`，跳过磁盘缓存。安装、迁移或整理资料不会自动获得提交、发布或部署权限。
 - 历史项目试用、本项目当前使用的检查、模拟项目测试分别记录结果，只证明各自记录中的版本和范围；历史成功不表示现在已经重跑，也不证明你的项目已通过验证。
 - `tasks` 检查面向声明 `mingspec-tasks-v1` 的任务，支持保留数字 ID 和显式历史规格来源。本仓旧任务已迁入当前格式；其他项目的自由格式仍须按[转换边界](skills/ming-tickets/references/task-checks.md#write-compatible-tasks)处理。历史来源未声明 Patch 状态时会明确提示，检查通过不补造该状态或重验历史结果。
-- 当前运行与回归环境为 WSL/Linux。Windows 原生、macOS、最低 Python 3.9、独立可执行打包/安装，以及桌面插件安装、升级和卸载尚未验证；其他编程助手的兼容性和自动选择效果也需分别验证。
+- 2026-12-17 在 WSL/Linux 用 Python 3.9.25 和 3.12.3 分别验证了源码和搬迁后的公开文件副本，覆盖四个检索范围、上下文和变更影响、SQLite 新旧版本共用与并发、严格只读及原有命令。Windows 原生、macOS、独立可执行打包和桌面插件的安装、升级、卸载尚未验证。
+- 在本仓已加载四个 Skill 的 Codex 会话中，用模拟订单项目试过不点名 Skill 的请求。记录显示四个入口都被实际使用过。样本有限，其他宿主、全新安装和长期自动选择效果仍需单独验证。
 
 ## Further Reading
 
@@ -214,7 +226,7 @@ python3 "/path/to/mingspec/scripts/mingspec" --version
 <a id="initialize-a-project"></a>
 <a id="check-task-declarations"></a>
 <a id="check-main-specification-size"></a>
-[可选命令](USAGE.md#optional-commands)：手动创建空框架、检查任务声明和统计说明篇幅。普通对话使用无需先执行初始化命令。
+[可选命令](USAGE.md#optional-commands)可查找项目资料、追踪任务依赖、生成离线预览、创建空框架、检查任务声明和统计说明篇幅。普通对话使用无需先执行初始化命令。
 
 <a id="develop-mingspec"></a>
 <a id="verify"></a>

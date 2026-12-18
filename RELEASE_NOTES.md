@@ -1,3 +1,25 @@
+# mingspec 0.2.0
+
+本版将 Ming Index 纳入完整产品包，四个 Skill、CLI 与插件共用 [plugin.json](plugin.json) 中的版本。旧版记录保留在下方。
+
+## Highlights
+
+- 按关键词或 ID 检索现行规则、Patch、任务和经验，取得原文位置。可先只读查询，再按项目启用本地 SQLite 增量索引。
+- 从任务追查前置、规则和验收依据，或从规则和验收条件追查下游任务。兼容多种历史文件表，遇到无法确定的关联时保留待核行。
+- 将单个项目导出为离线 HTML，浏览业务域、任务依赖、验收条件及影响记录。可直接使用[启用与预览提示词](USAGE.md#ming-index-prompts)。
+
+## Upgrade
+
+按[安装说明](USAGE.md#installation-details)整体升级，保留隐藏目录中的插件清单、全部 Python 模块和 `scripts/preview/`。CLI 需要 Python 3.9+，Ming Index 还需要标准库 `sqlite3`。用 `python3 -B scripts/mingspec --version` 核对安装。
+
+已有项目沿用原索引配置。旧 AC 影响查询若提示 `SNAPSHOT_CHANGED`，请核对源文件后去掉旧快照重查，重新生成离线页。缓存与页面包含项目内容，请按项目权限保管。影响分析依据文档声明，实际代码调用与验收仍需核实。
+
+## Compatibility
+
+本次验证范围为 Linux 和 Chromium 离线预览。原生 Windows、macOS 和桌面插件安装流程未验证。归档校验方法见[包完整性](#package-integrity)。
+
+---
+
 # mingspec 0.2.0-beta.1
 
 2026-11-12，预发布版。适合试用与反馈，尚未作为稳定版发布。

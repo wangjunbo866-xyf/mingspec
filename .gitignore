@@ -7,3 +7,5 @@ __pycache__/
 /AGENTS.md
 /CONTEXT.md
 /.venv/
+/.ming-index.local.json
+/.cache/ming-index/
